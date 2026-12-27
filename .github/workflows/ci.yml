@@ -9,13 +9,22 @@ jobs:
       fail-fast: false
       matrix: { os: [ubuntu-latest, windows-latest] }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     defaults: { run: { shell: bash } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: { go-version-file: go.mod, cache: false }
       - run: go vet ./...
-      - run: bash scripts/fetch-go2rtc.sh
+      - if: runner.os == 'Linux'
+        run: bash scripts/fetch-go2rtc.sh
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/fetch-go2rtc.ps1
       - run: go test -race ./...
       - name: เปิดโปรแกรมจริงและตรวจว่าตอบ
         run: bash scripts/smoke.sh
+      - name: อัปเดตอัตโนมัติ (รุ่นใหม่ใช้ได้)
+        run: bash scripts/update-test.sh good
+      - name: อัปเดตอัตโนมัติ (รุ่นใหม่พัง ต้องคืนรุ่นเดิม)
+        run: bash scripts/update-test.sh bad
