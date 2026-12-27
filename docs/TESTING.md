@@ -3,6 +3,10 @@
 ## ทดสอบแล้ว (Linux, เซิร์ฟเวอร์กล้องจำลอง + Playwright, ก่อนรุ่น 1.9)
 API และสิทธิ์ทุกตัว · บันทึก/ลบไฟล์เก่า · ประวัติกล้องหลุดและแจ้ง Webhook/SMTP · preset/HD/แผนผัง · สำรอง/กู้คืน/นำออก/นำเข้า · audit · ทดสอบเชื่อมต่อ RTSP (Digest) · i18n ทุกหน้า · build และ `go vet` ทั้ง linux และ windows
 
+## รุ่น 2.0.0
+- `scripts/uitest/run.sh` (ประมาณ 1 นาที): เปิดโปรแกรมจริงกับกล้องจำลอง (ONVIF + RTSP ที่มีรหัส) แล้วเดินทุกหน้าด้วย Playwright: เพิ่มกล้อง รหัสผิด ภาพสด HD หมุน มุมที่จำไว้ ถ่ายภาพ ย้อนหลัง ผู้ใช้ เครื่องบันทึก แผนผัง สำรอง สุขภาพกล้อง ภาษาอังกฤษ จอ 390 px และสิทธิ์ผู้ชม
+- **ยังไม่ได้ทดสอบ:** กล้องจริง มือถือจริง และการตรวจหายี่ห้ออัตโนมัติกับยี่ห้อจริง
+
 ## รุ่น 1.10.0
 - `go test -race ./...` (กู้ data.json, สิทธิ์, ล็อกอิน, ลบไฟล์เก่า, กล้องหลุด, ตรวจไฟล์อัปเดต) · `scripts/smoke.sh` เปิดโปรแกรมจริง (รันใน CI ทั้ง Linux และ Windows)
 - กล้องจำลอง (go2rtc+ffmpeg) + Playwright: ภาพสด บันทึก ฆ่า go2rtc แล้วกลับมาเอง เพิ่มกล้องโดยภาพอื่นไม่สะดุด ทุกหน้าในโหมดอังกฤษ
@@ -20,10 +24,5 @@ Imou IPC-A22E-B / A22EP-B บน Windows: ดูภาพ, หมุนกล้
 - อ่านขนาดการ์ดจริง (Imou รุ่นข้างต้นไม่ตอบคำสั่งนี้)
 
 ## เครื่องมือทดสอบ
-ชุดสคริปต์ Python (เซิร์ฟเวอร์จำลอง) **ไม่ได้รวมในแพ็กเกจนี้** (ไฟล์ชั่วคราวหายไปก่อนส่งออก) ถ้าต้องทดสอบ ให้เขียนเซิร์ฟเวอร์จำลองใหม่:
-- ONVIF SOAP (GetCapabilities/GetProfiles/GetStreamUri/ContinuousMove/GetSystemDateAndTime) ที่พอร์ตใดก็ได้
-- Dahua CGI + HTTP Digest (`/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo`, user admin)
-- RTSP ที่ตอบ DESCRIBE แบบ Digest; แหล่งภาพ go2rtc ทดสอบด้วย ffmpeg `testsrc` → `rtsp://127.0.0.1:8600/t`
-- รับ Webhook (HTTP POST) และ SMTP ธรรมดา เพื่อทดสอบแจ้งเตือน
-- Playwright (Chromium) เปิด http://localhost:8080 แล้วเดินทุกหน้า เช็ก console error และ scan ข้อความไทยตกค้างในโหมดอังกฤษ
-โปรดจำไว้ว่า `page.evaluate` เรียกตัวแปรในโมดูลไม่ได้ ให้ใช้ `fetch('/app/state')`.
+`scripts/uitest/` (กล้องจำลอง `cam.py` + ขั้นตอน `ui.js`) · `scripts/smoke.sh` · `scripts/update-test.sh`
+ยังไม่มีเซิร์ฟเวอร์จำลองสำหรับ Dahua CGI, Webhook และ SMTP

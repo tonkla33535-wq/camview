@@ -7,11 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -260,5 +263,72 @@ func TestDownloadChecks(t *testing.T) {
 	updateWeb = "https://elsewhere"
 	if _, err := fetchLatest(); err == nil {
 		t.Fatal("ต้องไม่รับลิงก์นอก repo")
+	}
+}
+
+func asAdmin(r *http.Request) *http.Request {
+	db.Users = []User{{Name: "a", Role: "admin"}}
+	sessions["t"] = sess{"a", time.Now().Add(time.Hour)}
+	r.AddCookie(&http.Cookie{Name: "s", Value: "t"})
+	return r
+}
+
+// go2rtc รันโปรแกรมในเครื่องได้ผ่าน exec: ทุกช่องที่รับที่อยู่กล้องต้องปฏิเสธ
+func TestRejectsExecURL(t *testing.T) {
+	for _, c := range []string{`"url":"exec:calc"`, `"url":"rtsp://1.1.1.1/a","hd":"exec:calc"`, `"url":"rtsp:exec"`} {
+		fresh(t)
+		w := httptest.NewRecorder()
+		api(w, asAdmin(local("POST", "/app/admin", `{"action":"addCamera","camera":{"name":"x",`+c+`}}`)))
+		if w.Code == 200 || len(db.Cameras) != 0 {
+			t.Fatal(c, w.Code)
+		}
+	}
+}
+
+func TestDetectNeedsAdmin(t *testing.T) {
+	fresh(t)
+	db.Users = []User{{Name: "a", Role: "admin"}}
+	w := httptest.NewRecorder()
+	detectH(w, local("POST", "/app/detect", `{"ip":"127.0.0.1"}`))
+	if w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+}
+
+// รหัสผิดต้องหยุดทันที ไม่ไล่ลองทุกยี่ห้อ เพราะกล้องบางรุ่นล็อกเมื่อผิดหลายครั้ง
+func TestDetectStopsOnWrongPassword(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var tries atomic.Int32
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				b := make([]byte, 4096)
+				for {
+					n, err := c.Read(b)
+					if err != nil {
+						return
+					}
+					if strings.Contains(string(b[:n]), "Authorization:") {
+						tries.Add(1)
+					}
+					io.WriteString(c, "RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\nWWW-Authenticate: Basic realm=\"x\"\r\n\r\n")
+				}
+			}()
+		}
+	}()
+	w, r := onvifPorts, rtspPorts
+	onvifPorts, rtspPorts = nil, []int{l.Addr().(*net.TCPAddr).Port}
+	defer func() { onvifPorts, rtspPorts = w, r }()
+	if _, err := detect("127.0.0.1", "admin", "bad", ""); err == nil || err.Error() != errPw || tries.Load() > 1 {
+		t.Fatal(err, tries.Load())
 	}
 }

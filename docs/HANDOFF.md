@@ -3,7 +3,7 @@
 อ่านตามลำดับ: `README.md` → `docs/ARCHITECTURE.md` → ไฟล์นี้ → `docs/TESTING.md`
 
 ## 1) โปรเจกต์นี้คืออะไร
-camview = เซิร์ฟเวอร์ Go ตัวเดียว (+ go2rtc) ให้ดูและควบคุมกล้องวงจรปิดหลายยี่ห้อผ่านเบราว์เซอร์ ใช้จริงบนคอม Windows เครื่องเดียว ผู้ใช้หลายคนเข้าผ่านมือถือ/คอมในเครือข่ายเดียวกัน เวอร์ชันปัจจุบัน **1.10.0** (1.0 = รุ่นแรกที่เพิ่มกล้องและหมุนกล้องได้)
+camview = เซิร์ฟเวอร์ Go ตัวเดียว (+ go2rtc) ให้ดูและควบคุมกล้องวงจรปิดหลายยี่ห้อผ่านเบราว์เซอร์ ใช้จริงบนคอม Windows เครื่องเดียว ผู้ใช้หลายคนเข้าผ่านมือถือ/คอมในเครือข่ายเดียวกัน เวอร์ชันปัจจุบัน **2.0.0** (1.0 = รุ่นแรกที่เพิ่มกล้องและหมุนกล้องได้)
 
 ## 2) บริบทการใช้งาน
 - ภาพมีบุคคลอยู่ในภาพ → ต้องคำนึง PDPA และห้ามทำระบุตัวบุคคลด้วยใบหน้า · ยังไม่มี HTTPS ให้ใช้ในเครือข่ายที่เชื่อถือได้เท่านั้น
@@ -36,7 +36,7 @@ camview = เซิร์ฟเวอร์ Go ตัวเดียว (+ go2rt
 
 ## 6) กติกาการแก้โค้ด
 - Go stdlib เท่านั้น; `go vet ./...` ต้องผ่านทั้ง linux และ `GOOS=windows`
-- หน้าเว็บ JS/HTML ล้วน; ข้อความไทยใหม่ทุกจุดต้องมีคำแปลใน `web/i18n.js` แล้วเปิดทุกหน้าในโหมดอังกฤษเช็กข้อความไทยตกค้าง
+- หน้าเว็บ JS/HTML ล้วน; ข้อความใหม่เขียนด้วย `T('ไทย','English')` ข้อความจากเซิร์ฟเวอร์เพิ่มคำแปลใน `web/i18n.js` แล้วรัน `scripts/uitest/run.sh` (ตรวจข้อความไทยตกค้างให้)
 - endpoint ใหม่เกี่ยวกับกล้อง → `canSee`; endpoint แก้ข้อมูล → ตรวจบทบาท + Content-Type; การกระทำสำคัญ → `audit()`
 - ห้ามรหัสผ่าน/Safety Code ใน log, audit, ข้อความผิดพลาด, ส่งให้เบราว์เซอร์
 - ข้อความผิดพลาดเป็นภาษาคนที่ผู้ใช้ทั่วไปเข้าใจ
@@ -54,13 +54,13 @@ camview = เซิร์ฟเวอร์ Go ตัวเดียว (+ go2rt
 
 ## 8) ข้อความสำหรับวางให้ AI ตัวอื่น
 ```
-You are continuing development of "camview", a CCTV viewer/controller written in Go (stdlib only) with a vanilla JS web UI (Thai UI; English via web/i18n.js), using go2rtc as the video engine and ONVIF for camera control. The project is attached. Read README.md, docs/ARCHITECTURE.md, docs/HANDOFF.md and docs/TESTING.md first.
+You are continuing development of "camview", a CCTV viewer/controller written in Go (stdlib only) with a vanilla JS web UI (Thai and English), using go2rtc as the video engine and ONVIF for camera control. The project is attached. Read README.md, docs/ARCHITECTURE.md, docs/HANDOFF.md and docs/TESTING.md first.
 
 Rules:
 1. Go stdlib only; `go vet ./...` clean; must build for GOOS=windows and linux.
 2. Follow the security model in ARCHITECTURE.md: canSee() on every camera endpoint, JSON Content-Type on writes, admin only from localhost, never expose camera/SMTP passwords to the browser or logs, restrict camera URL schemes to rtsp/rtsps/http/https, audit() sensitive actions.
 3. Never hold `mu` while doing network I/O or calling functions that lock `mu`.
-4. Every new Thai UI string needs an English entry in web/i18n.js; scan all pages in English mode for leftover Thai.
+4. Write UI strings as T('Thai','English'); Thai strings sent by the server need an entry in web/i18n.js. Run scripts/uitest/run.sh.
 5. Users are non-technical Thai speakers: plain-language messages, minimal UI.
 6. No real cameras are available to you: test with fake servers, and say clearly what you could NOT verify (real cameras, Windows, phones).
 7. For each release bump `version` in main.go, update CHANGELOG.md and installer/README-user.txt, build with scripts/build.sh.

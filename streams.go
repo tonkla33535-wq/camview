@@ -62,7 +62,7 @@ func hdH(w http.ResponseWriter, r *http.Request) {
 	var q req
 	if u := current(r); r.Method != "POST" || u == nil || u.Role != "admin" || r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&q) != nil { http.Error(w, "เฉพาะผู้ดูแล", 403); return }
 	c := camByID(q.ID)
-	if c.ID == "" || c.Onvif == "" { http.Error(w, "กล้องนี้ไม่ได้ตั้ง ONVIF (ติ๊กกล้องหมุนได้)", 400); return }
+	if c.ID == "" || c.Onvif == "" { http.Error(w, "กล้องนี้ยังไม่ได้ตั้งรหัสควบคุม (ONVIF)", 400); return }
 	l, err := fetchStreams(c)
 	if err != nil { http.Error(w, err.Error(), 502); return }
 	best := -1

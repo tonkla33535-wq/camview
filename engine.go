@@ -86,6 +86,10 @@ func engineCall(method, path string) error {
 func syncStreams(have, want map[string]string) error {
 	for id, src := range have {
 		if want[id] != src {
+			// go2rtc ลบบรรทัดในไฟล์ตั้งค่าเอง และตอบ 400 ถ้าหาไม่เจอ การลบหลายสตรีมจึงต้องเขียนไฟล์ให้ครบก่อนทุกครั้ง
+			if err := writeEngineConfig(have); err != nil {
+				return err
+			}
 			if err := engineCall("DELETE", "/streams?src="+url.QueryEscape(id)); err != nil {
 				return err
 			}

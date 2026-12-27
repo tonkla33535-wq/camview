@@ -52,9 +52,10 @@ func scheduleRec() {
 	full := f > 0 && f < 1<<30 // ดิสก์เหลือน้อยกว่า 1 GB: หยุดเริ่มบันทึกใหม่ กันเครื่องค้าง
 	mu.Lock(); defer mu.Unlock()
 	want := map[string]bool{}
+	live, _ := engineLive.Load().(map[string]string)
 	for _, c := range db.Cameras {
 		want[c.ID] = c.Rec
-		if c.Rec && recording[c.ID] == nil && !full && !stopping.Load() && engineReady.Load() {
+		if c.Rec && recording[c.ID] == nil && !full && !stopping.Load() && engineReady.Load() && live[c.ID] != "" { // รอให้ตัวส่งภาพรู้จักกล้องก่อน ไม่งั้นครั้งแรกพลาดแล้วต้องรอลองใหม่
 			ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
 			recording[c.ID] = stop
 			go record(ctx, c.ID)

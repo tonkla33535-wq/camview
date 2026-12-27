@@ -11,7 +11,7 @@ import (
 var web embed.FS
 
 type User struct{ Name, Role, Salt, Hash string; Groups, Cams []string }
-type Camera struct{ ID, Name, Group, URL, Onvif, User, Pass string; Rec bool; NVR string; Ch int; CardGB float64; HD string }
+type Camera struct{ ID, Name, Group, URL, Onvif, User, Pass string; Rec bool; NVR string; Ch int; CardGB float64; HD string; NoPTZ bool }
 type sess struct{ name string; exp time.Time }
 
 var (
@@ -63,6 +63,8 @@ func session(r *http.Request) *User {
 	if !ok || time.Now().After(s.exp) { return nil }
 	x := find(s.name)
 	if x == nil { return nil }
+	// นับ 30 นาทีจากการใช้งานล่าสุด ไม่ให้หลุดกลางคันขณะกำลังตั้งค่า (การรีเฟรชอัตโนมัติไม่นับ)
+	if x.Role == "admin" && r.URL.Path != "/app/state" && r.URL.Path != "/api/ws" { s.exp = time.Now().Add(30 * time.Minute); sessions[c.Value] = s }
 	c2 := *x // คืนสำเนา: ถ้าคืนตัวชี้เข้า db แล้วมีการลบผู้ใช้พร้อมกัน จะกลายเป็นสิทธิ์ของคนอื่น
 	c2.Groups, c2.Cams = slices.Clone(x.Groups), slices.Clone(x.Cams)
 	return &c2
@@ -97,7 +99,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{"setup": len(db.Users) == 0, "local": here(r), "version": version}
 		if u != nil {
 			cams := []map[string]any{}
-			for _, c := range db.Cameras { if !canSee(u, c) { continue }; cams = append(cams, map[string]any{"id": c.ID, "name": c.Name, "group": c.Group, "ptz": c.Onvif != "", "online": !down[c.ID], "nvr": c.NVR, "hd": c.HD != "", "last": lastTime(c.ID), "rec": c.Rec})
+			for _, c := range db.Cameras { if !canSee(u, c) { continue }; cams = append(cams, map[string]any{"id": c.ID, "name": c.Name, "group": c.Group, "ptz": c.Onvif != "" && !c.NoPTZ, "onvifSet": c.Onvif != "", "online": !down[c.ID], "nvr": c.NVR, "hd": c.HD != "", "last": lastTime(c.ID), "rec": c.Rec})
 				if u.Role == "admin" {
 					m := cams[len(cams)-1]
 					m["onvif"], m["user"] = c.Onvif, c.User
@@ -190,6 +192,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 		out := []string{}
 		if regexp.MustCompile(`^c[0-9a-f]+$`).MatchString(id) && canSee(u, camByID(id)) {
 			es, _ := os.ReadDir(filepath.Join(recRoot(), id))
+			if r.URL.Query().Get("detail") == "1" {
+				l := []clip{}
+				for _, e := range es { if i, err := e.Info(); err == nil && clipRx.MatchString(e.Name()) { l = append(l, clip{e.Name(), i.Size(), i.ModTime().Unix()}) } }
+				reply(w, l); return
+			}
 			for _, e := range es { out = append(out, e.Name()) }
 		}
 		reply(w, out); return
@@ -212,12 +219,12 @@ func api(w http.ResponseWriter, r *http.Request) {
 		if x := find(q.Name); x != nil { x.Groups, x.Cams = q.Groups, q.Cams; save() }
 	case "addCamera":
 		c := q.Camera
-		x, err := url.Parse(c.URL)
-		if err != nil || x.Host == "" || !strings.Contains(" rtsp rtsps http https ", " "+x.Scheme+" ") || c.Name == "" {
+		if c.Name == "" || !camURL(c.URL) || (c.HD != "" && !camURL(c.HD)) {
 			http.Error(w, "ใส่ชื่อและที่อยู่กล้อง (rtsp:// หรือ http://)", 400); return
 		}
 		c.ID = "c" + rnd(6)
 		db.Cameras = append(db.Cameras, c); save(); startEngine()
+		reply(w, map[string]string{"id": c.ID}); return
 	case "editCamera":
 		for i := range db.Cameras {
 			c := &db.Cameras[i]
@@ -227,7 +234,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			if err != nil || n.Name == "" { http.Error(w, "ข้อมูลไม่ครบ", 400); return }
 			if c.HD != "" { if c.HD, err = changeURL(c.HD, q.IP, n.User, q.Password); err != nil { c.HD = "" } }
 			c.URL = nu
-			c.Name, c.Group, c.Onvif = n.Name, n.Group, n.Onvif
+			c.Name, c.Group, c.Onvif, c.NoPTZ = n.Name, n.Group, n.Onvif, n.NoPTZ
 			if n.User != "" { c.User = n.User }
 			if n.Pass != "" { c.Pass = n.Pass }
 			save()
@@ -416,7 +423,7 @@ func resetAdmin() {
 }
 
 // version: 1.0 = เพิ่มกล้องและหมุนกล้องได้ รุ่นถัดไปนับตามชุดฟีเจอร์ (ดูประวัติใน README)
-const version = "1.10.0"
+const version = "2.0.0"
 
 // logTo เก็บบันทึกการทำงานใน camview.log (รุ่นติดตั้งไม่มีหน้าต่างให้ดู) เกิน 2 MB ขึ้นไฟล์ใหม่ตอนเปิดโปรแกรม
 func logTo() {
@@ -476,7 +483,7 @@ func routes() http.Handler {
 		"/app/settings": settingsH, "/app/outages": outagesH, "/app/probe": probe, "/app/presets": presetsH, "/app/hd": hdH,
 		"/app/planupload": planUpload, "/plan/": planImage, "/app/audit": auditList, "/app/backups": backups, "/app/export": export,
 		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll,
-		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH,
+		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH,
 	} { mux.HandleFunc(p, h) }
 	return mux
 }

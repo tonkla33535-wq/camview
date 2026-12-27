@@ -89,7 +89,7 @@ func info(w http.ResponseWriter, r *http.Request) {
 	rows := [][2]string{}
 	if cd := codecOf(c.ID); cd != "" { rows = append(rows, [2]string{"ชนิดภาพ", cd}) }
 	if c.Onvif == "" {
-		rows = append(rows, [2]string{"ONVIF", "ยังไม่ได้ตั้ง (ติ๊กกล้องหมุนได้)"})
+		rows = append(rows, [2]string{"ONVIF", "ยังไม่ได้ตั้งรหัสควบคุม"})
 		reply(w, rows); return
 	}
 	host, port, _ := net.SplitHostPort(c.Onvif)
@@ -123,7 +123,7 @@ func sdAll(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			out[i] = row{ID: c.ID, Name: c.Name, Group: c.Group}
 			if c.NVR != "" { out[i].Err = "ช่องของเครื่องบันทึก (ไม่มีข้อมูลการ์ดในกล้อง)"; return }
-			if c.Onvif == "" { out[i].Err = "ยังไม่ได้ตั้ง ONVIF (ติ๊กกล้องหมุนได้)"; return }
+			if c.Onvif == "" { out[i].Err = "ยังไม่ได้ตั้งรหัสควบคุม (ONVIF)"; return }
 			used, tot, err := sdBytes(c, fresh)
 			if err != nil { out[i].Err = err.Error() } else { out[i].Used, out[i].Total = used, tot }
 		}()

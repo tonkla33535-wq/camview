@@ -1,7 +1,7 @@
 package main
 
 import (
-	"archive/zip"; "encoding/json"; "io"; "net/http"; "net/url"; "os"; "path/filepath"; "regexp"; "strings"; "time"
+	"archive/zip"; "encoding/json"; "io"; "net/http"; "os"; "path/filepath"; "regexp"; "strings"; "time"
 )
 
 var recName = regexp.MustCompile(`^rec/c[0-9a-f]+/\d{8}-\d{6}\.mp4$`)
@@ -49,8 +49,7 @@ func restore(w http.ResponseWriter, r *http.Request) {
 			have := map[string]bool{}
 			for _, c := range db.Cameras { have[c.ID] = true }
 			for _, c := range in.Cameras {
-				x, err := url.Parse(c.URL)
-				if have[c.ID] || err != nil || x.Host == "" || !strings.Contains(" rtsp rtsps http https ", " "+x.Scheme+" ") || !regexp.MustCompile(`^c[0-9a-f]+$`).MatchString(c.ID) { continue }
+				if have[c.ID] || !camURL(c.URL) || (c.HD != "" && !camURL(c.HD)) || !regexp.MustCompile(`^c[0-9a-f]+$`).MatchString(c.ID) { continue }
 				c.Rec = false
 				db.Cameras = append(db.Cameras, c); cams++
 			}
