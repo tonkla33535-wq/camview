@@ -57,11 +57,11 @@ func restore(w http.ResponseWriter, r *http.Request) {
 			haveR := map[string]bool{}
 			for _, x := range db.Recorders { haveR[x.ID] = true }
 			for _, x := range in.Recorders { if !haveR[x.ID] && regexp.MustCompile(`^r[0-9a-f]+$`).MatchString(x.ID) && checkRecorder(x) == "" { db.Recorders = append(db.Recorders, x) } }
-			users := 0
+			users, recs := 0, len(db.Recorders)-len(haveR)
 			for _, x := range in.Users {
 				if x.Name != "" && find(x.Name) == nil && (x.Role == "admin" || x.Role == "operator" || x.Role == "viewer") { db.Users = append(db.Users, x); users++ }
 			}
-			if users > 0 || cams > 0 { save() }
+			if users > 0 || cams > 0 || recs > 0 { save() }
 			if cams > 0 { startEngine() }
 			mu.Unlock()
 		}

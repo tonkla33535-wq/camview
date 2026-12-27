@@ -1,0 +1,24 @@
+camview — สัญญาอนุญาตใช้งาน / License
+Copyright (c) 2026 camview. สงวนลิขสิทธิ์ / All rights reserved.
+
+ภาษาไทย
+1. อนุญาตให้ติดตั้งและใช้โปรแกรมนี้ได้โดยไม่เสียค่าใช้จ่าย ทั้งส่วนตัวและภายในองค์กร
+2. ห้ามขาย ให้เช่า เผยแพร่ต่อ หรือแจกจ่ายฉบับดัดแปลง โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากเจ้าของ
+3. ผู้ใช้ต้องรับผิดชอบการติดตั้งกล้องและการเก็บภาพให้ถูกต้องตามกฎหมาย รวมถึงกฎหมายคุ้มครองข้อมูลส่วนบุคคล (PDPA)
+4. โปรแกรมนี้ให้มา "ตามสภาพ" ไม่มีการรับประกันใดๆ เจ้าของไม่รับผิดต่อความเสียหายจากการใช้งาน
+   รวมถึงภาพที่ไม่ถูกบันทึกหรือสูญหาย
+
+English
+1. You may install and use this software free of charge, for personal use and
+   inside your organization.
+2. You may not sell, rent, redistribute, or distribute modified versions of
+   this software without written permission from the owner.
+3. You are responsible for operating cameras and storing footage lawfully,
+   including under personal data protection law.
+4. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. THE OWNER IS NOT LIABLE FOR ANY CLAIM OR DAMAGES ARISING FROM ITS
+   USE, INCLUDING FOOTAGE THAT WAS NOT RECORDED OR WAS LOST.
+
+ส่วนประกอบของผู้อื่นใช้สัญญาอนุญาตของตนเอง ดู THIRD-PARTY-NOTICES.txt
+Third-party components are covered by their own licenses. See
+THIRD-PARTY-NOTICES.txt.

@@ -12,6 +12,7 @@ type Settings struct {
 	SMTPPort                                                              int
 	SMTPUser, SMTPPass, MailFrom, MailTo, Webhook                         string
 	NotifyMin                                                             int
+	UpdateOff                                                             bool // ปิดอัปเดตอัตโนมัติ
 }
 
 // Outage คือช่วงเวลาที่กล้อง (หรือเครื่องบันทึก) ติดต่อไม่ได้
@@ -78,6 +79,7 @@ func settingsH(w http.ResponseWriter, r *http.Request) {
 			if os.MkdirAll(d, 0700) != nil || os.WriteFile(t, []byte("x"), 0600) != nil { bad("โฟลเดอร์นี้เขียนไฟล์ไม่ได้"); return }
 			os.Remove(t)
 		}
+		os.MkdirAll(filepath.Join(dir, "rec"), 0700)
 		mu.Lock(); db.Settings.KeepDays, db.Settings.CapGB, db.Settings.RecDir = q.KeepDays, q.CapGB, d; applySettings(); save(); mu.Unlock()
 		audit(r, u, "settings", fmt.Sprintf("days=%d cap=%dGB dir=%s", q.KeepDays, q.CapGB, d))
 	case "saveNotify":

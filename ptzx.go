@@ -7,7 +7,7 @@ import (
 // ptzSession หา profile token และที่อยู่บริการ PTZ ของกล้อง (ใช้แคชเดียวกับ ptz)
 func ptzSession(c Camera) (ptzInfo, error) {
 	if c.Onvif == "" { return ptzInfo{}, fmt.Errorf("กล้องนี้ไม่ได้ตั้ง ONVIF") }
-	key := c.ID + c.Onvif + c.User + c.Pass
+	key := ptzKey(c)
 	if v, ok := ptzCache.Load(key); ok { return v.(ptzInfo), nil }
 	base := "http://" + c.Onvif
 	caps, err := soap(c, base+"/onvif/device_service", `<GetCapabilities xmlns="http://www.onvif.org/ver10/device/wsdl"><Category>All</Category></GetCapabilities>`)

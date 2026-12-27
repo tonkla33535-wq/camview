@@ -40,6 +40,6 @@ func storage(w http.ResponseWriter, r *http.Request) {
 		}
 		if c.Files > 0 { res = append(res, c) }
 	}
-	free, total := diskFree(dir)
-	reply(w, map[string]any{"cams": res, "snap": dirSize(filepath.Join(dir, "snapshots")), "free": free, "total": total, "capGB": capGB, "days": keepDays})
+	free, total := diskFree(recRoot())
+	reply(w, map[string]any{"cams": res, "snap": dirSize(filepath.Join(dir, "snapshots")), "free": free, "total": total, "capGB": capGBV.Load(), "days": keepDaysV.Load()})
 }

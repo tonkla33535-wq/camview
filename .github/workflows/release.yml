@@ -1,0 +1,25 @@
+# ปล่อยรุ่นใหม่: แก้ const version ใน main.go แล้ว push tag เช่น v1.10.0
+name: ปล่อยรุ่นใหม่
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - name: เลข tag ต้องตรงกับเวอร์ชันในโค้ด
+        run: test "v$(go run . -version)" = "$GITHUB_REF_NAME"
+      - run: bash scripts/fetch-go2rtc.sh && go test ./...
+      - run: bash scripts/build.sh
+        env: { UPDATE_REPO: "${{ github.repository }}" }
+      - name: สร้าง Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=${GITHUB_REF_NAME#v}
+          awk -v v="- $V " 'index($0,v)==1{p=1;print;next} p&&/^- [0-9]/{exit} p' CHANGELOG.md > notes.md
+          # ขึ้นเป็นฉบับร่างก่อน เผยแพร่เมื่อไฟล์ครบ เครื่องลูกข่ายจึงไม่เห็นรุ่นที่ไฟล์ขาด
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "camview $V" --notes-file notes.md dist/camview-setup.zip dist/camview-linux-amd64.zip dist/SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

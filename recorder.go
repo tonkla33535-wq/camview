@@ -55,9 +55,10 @@ func recorderAction(q req) string {
 			kept := db.Cameras[:0]
 			for _, c := range db.Cameras {
 				if c.NVR == n.ID {
-					if c.Ch > n.Channels { continue }
+					if c.Ch > n.Channels { forget(c); continue }
 					if c.Group == o.Name { c.Group = n.Name }
 					if strings.HasPrefix(c.Name, o.Name+" ") { c.Name = n.Name + c.Name[len(o.Name):] }
+					delete(recFails, c.ID)
 					c.URL, c.User, c.Pass = chURL(n, c.Ch), n.User, n.Pass
 				}
 				kept = append(kept, c)
@@ -72,7 +73,8 @@ func recorderAction(q req) string {
 	case "delRecorder":
 		db.Recorders = append([]Recorder(nil), filterRec(db.Recorders, q.ID)...)
 		kept := db.Cameras[:0]
-		for _, c := range db.Cameras { if c.NVR != q.ID { kept = append(kept, c) } }
+		for _, c := range db.Cameras { if c.NVR != q.ID { kept = append(kept, c) } else { forget(c) } }
+		forget(Camera{ID: q.ID})
 		db.Cameras = kept
 	}
 	save(); startEngine()

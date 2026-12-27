@@ -1,82 +1,173 @@
 package main
 
 import (
-	"context"; "io"; "net"; "net/http"; "net/url"; "os"; "path/filepath"; "slices"; "strings"; "time"
+	"context"; "io"; "log"; "net"; "net/http"; "net/url"; "os"; "path/filepath"; "runtime/debug"; "slices"; "strings"; "sync"; "sync/atomic"; "time"
 )
 
 var down = map[string]bool{}
 var recording = map[string]context.CancelFunc{}
+var recFails = map[string]int{} // จำนวนครั้งที่ดึงภาพไม่สำเร็จติดกัน ใช้ยืดเวลาลองใหม่ (กล้องบางรุ่นล็อกเมื่อรหัสผิดหลายครั้ง)
+var missed = map[string]int{}
+var stopping atomic.Bool
 
-// watch ตรวจว่ากล้องออนไลน์ คุมการบันทึก และลบไฟล์เก่า
+// guard กันบั๊กในงานเบื้องหลังหนึ่งงานทำให้ทั้งโปรแกรมปิด
+func guard(name string, f func()) {
+	defer func() { if e := recover(); e != nil { log.Printf("งาน %s ผิดพลาด: %v\n%s", name, e, debug.Stack()) } }()
+	f()
+}
+
+// every ทำงานซ้ำโดยไม่ซ้อนกัน (รอบใหม่เริ่มหลังรอบเก่าจบ)
+func every(name string, first, gap time.Duration, f func()) {
+	go func() { time.Sleep(first); for { guard(name, f); time.Sleep(gap) } }()
+}
+
+func cameras() []Camera { mu.Lock(); defer mu.Unlock(); return slices.Clone(db.Cameras) }
+
+// watch เริ่มงานเบื้องหลังทั้งหมด: บันทึก ตรวจกล้อง ลบไฟล์เก่า สำรอง แจ้งเตือน
 func watch() {
-	for n := 0; ; n++ {
-		full := false
-		if f, _ := diskFree(recRoot()); f > 0 && f < 1<<30 { full = true } // ดิสก์เหลือน้อยกว่า 1 GB: หยุดเริ่มบันทึกใหม่ กันเครื่องค้าง
-		mu.Lock()
-		cams := slices.Clone(db.Cameras)
-		want := map[string]bool{}
-		for _, c := range cams {
-			want[c.ID] = c.Rec
-			if c.Rec && recording[c.ID] == nil && !full {
-				ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
-				recording[c.ID] = stop
-				go record(ctx, c.ID)
-			}
+	every("record", 0, 2*time.Second, scheduleRec)
+	every("ping", 0, 20*time.Second, pingAll)
+	every("clean", 5*time.Second, time.Minute, clean)
+	every("last", 10*time.Second, time.Minute, keepAll)
+	every("backup", 6*time.Second, time.Hour, func() { dailyBackup(false) })
+	every("notify", 18*time.Second, 20*time.Second, notifyDue)
+	every("purge", time.Minute, 10*time.Minute, purge)
+}
+
+// purge ล้างข้อมูลชั่วคราวที่หมดอายุ กันหน่วยความจำโตเรื่อยๆ เมื่อเปิดค้างนานหลายเดือน
+func purge() {
+	now := time.Now()
+	mu.Lock()
+	for k, s := range sessions { if now.After(s.exp) { delete(sessions, k) } }
+	for k, t := range lockT { if now.After(t) { delete(lockT, k) } }
+	if len(fails) > 1000 { clear(fails) }
+	mu.Unlock()
+	auditMu.Lock()
+	for k, t := range auditSeen { if now.Sub(t) > 10*time.Minute { delete(auditSeen, k) } }
+	auditMu.Unlock()
+}
+
+func scheduleRec() {
+	f, _ := diskFree(recRoot())
+	full := f > 0 && f < 1<<30 // ดิสก์เหลือน้อยกว่า 1 GB: หยุดเริ่มบันทึกใหม่ กันเครื่องค้าง
+	mu.Lock(); defer mu.Unlock()
+	want := map[string]bool{}
+	for _, c := range db.Cameras {
+		want[c.ID] = c.Rec
+		if c.Rec && recording[c.ID] == nil && !full && !stopping.Load() && engineReady.Load() {
+			ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+			recording[c.ID] = stop
+			go record(ctx, c.ID)
 		}
-		for id, stop := range recording { if !want[id] { stop() } }
-		mu.Unlock()
-		if n%10 == 0 {
-			for _, c := range cams { go ping(c) }
-			clean()
-		}
-		if n%30 == 5 { for _, c := range cams { go keep(c.ID) } }
-		if n == 3 || n%1800 == 7 { go dailyBackup(false) }
-		if n%10 == 9 { notifyDue() }
-		time.Sleep(2 * time.Second)
+	}
+	for id, stop := range recording { if !want[id] { stop() } }
+}
+
+// stopRecords ปิดไฟล์ที่กำลังบันทึกให้เรียบร้อยก่อนปิดโปรแกรม
+func stopRecords() {
+	stopping.Store(true)
+	for i := 0; i < 30; i++ {
+		mu.Lock(); n := len(recording); for _, stop := range recording { stop() }; mu.Unlock()
+		if n == 0 { return }
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-func ping(c Camera) {
-	u, err := url.Parse(c.URL)
-	if err != nil { return }
+func hostPort(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" { return "" }
 	port := u.Port()
 	if port == "" { port = map[string]string{"rtsp": "554", "rtsps": "322", "http": "80", "https": "443"}[u.Scheme] }
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(u.Hostname(), port), 4*time.Second)
-	if err == nil { conn.Close() }
-	mu.Lock()
-	down[c.ID] = err != nil
-	id, name := outageKey(c)
-	if err != nil { openOutage(id, name) } else { closeOutage(id) }
-	mu.Unlock()
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// pingAll ตรวจทุกเครื่องพร้อมกัน เครื่องบันทึกที่มีหลายช่องถูกตรวจครั้งเดียว
+func pingAll() {
+	hosts := map[string][]Camera{}
+	for _, c := range cameras() { if a := hostPort(c.URL); a != "" { hosts[a] = append(hosts[a], c) } }
+	var wg sync.WaitGroup
+	for a, l := range hosts { wg.Go(func() { guard("ping", func() {
+		conn, err := net.DialTimeout("tcp", a, 4*time.Second)
+		if err == nil { conn.Close() }
+		pinged(l, err == nil)
+	}) }) }
+	wg.Wait()
+}
+
+// pinged ถือว่าหลุดเมื่อติดต่อไม่ได้ 2 รอบติดกัน (Wi-Fi สะดุดครั้งเดียวไม่นับ)
+func pinged(l []Camera, ok bool) {
+	mu.Lock(); defer mu.Unlock()
+	for _, c := range l {
+		cur := findCam(c.ID)
+		if cur.ID == "" || cur.URL != c.URL { continue } // ถูกลบหรือแก้ไขระหว่างตรวจ
+		id, name := outageKey(c)
+		if ok {
+			if down[c.ID] { delete(recFails, c.ID) }
+			delete(missed, c.ID); delete(down, c.ID); closeOutage(id)
+		} else if missed[c.ID]++; missed[c.ID] >= 2 { down[c.ID] = true; openOutage(id, name) }
+	}
+}
+
+// forget ล้างสถานะของกล้องที่ถูกลบ (เรียกขณะถือ mu)
+func forget(c Camera) {
+	delete(down, c.ID); delete(missed, c.ID); delete(recFails, c.ID)
+	for i := range db.Outages { if o := &db.Outages[i]; o.Cam == c.ID && o.To == "" { o.To = time.Now().Format(time.RFC3339) } }
 }
 
 func record(ctx context.Context, id string) {
-	defer func() { mu.Lock(); recording[id](); delete(recording, id); mu.Unlock() }()
-	r, _ := http.NewRequestWithContext(ctx, "GET", "http://127.0.0.1:1984/api/stream.mp4?src="+id, nil)
+	defer func() { mu.Lock(); if stop := recording[id]; stop != nil { stop() }; delete(recording, id); mu.Unlock() }()
+	guard("record", func() {
+		ok := recordFile(ctx, id)
+		if ctx.Err() == context.Canceled { return }
+		mu.Lock()
+		if ok { delete(recFails, id) } else { recFails[id]++ }
+		n := recFails[id]
+		mu.Unlock()
+		if n == 0 { return }
+		select { // 10 วิ, 20, 40 ... ไม่เกิน 5 นาที ถ้ากล้องกลับมาออนไลน์จะเริ่มนับใหม่
+		case <-ctx.Done():
+		case <-time.After(min(10*time.Second<<min(n-1, 5), 5*time.Minute)):
+		}
+	})
+}
+
+func recordFile(ctx context.Context, id string) bool {
+	r, _ := http.NewRequestWithContext(ctx, "GET", engineAPI+"/stream.mp4?src="+id, nil)
 	res, err := http.DefaultClient.Do(r)
-	if err != nil || res.StatusCode != 200 {
-		if err == nil { res.Body.Close() }
-		time.Sleep(10 * time.Second); return
-	}
+	if err != nil { return false }
 	defer res.Body.Close()
+	if res.StatusCode != 200 { return false }
 	d := filepath.Join(recRoot(), id)
 	os.MkdirAll(d, 0700)
 	name := filepath.Join(d, time.Now().Format("20060102-150405")+".mp4")
 	f, err := os.Create(name)
-	if err != nil { time.Sleep(10 * time.Second); return }
-	n, _ := io.Copy(f, res.Body)
+	if err != nil { log.Println("สร้างไฟล์บันทึกไม่ได้:", err); return false }
+	w := &errWriter{w: f}
+	n, _ := io.Copy(w, res.Body)
 	f.Close()
-	if n == 0 { os.Remove(name); time.Sleep(10 * time.Second) }
+	if n == 0 { os.Remove(name) }
+	if w.err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", w.err) }
+	return n > 0 && w.err == nil
 }
 
-// clean เก็บไว้ไม่เกิน 7 วัน และไม่เกิน 20 GB
+type errWriter struct { w io.Writer; err error }
+
+func (e *errWriter) Write(b []byte) (n int, err error) { n, err = e.w.Write(b); if err != nil { e.err = err }; return }
+
+// clean ลบไฟล์เก่าเกินจำนวนวันหรือเกินขนาดรวมที่ตั้งไว้ (ไม่แตะไฟล์ที่เพิ่งเขียน เพราะอาจกำลังบันทึกอยู่)
 func clean() {
-	files, _ := filepath.Glob(filepath.Join(recRoot(), "*", "*.mp4"))
-	slices.SortFunc(files, func(a, b string) int { return strings.Compare(filepath.Base(a), filepath.Base(b)) })
+	type file struct { path string; size int64; mod time.Time }
+	var files []file
 	var total int64
-	for _, f := range files { if s, err := os.Stat(f); err == nil { total += s.Size() } }
+	for _, p := range globs(filepath.Join(recRoot(), "*", "*.mp4")) {
+		if !recName.MatchString("rec/" + filepath.Base(filepath.Dir(p)) + "/" + filepath.Base(p)) { continue } // โฟลเดอร์ที่ผู้ใช้เลือกอาจมีวิดีโออื่นอยู่ ห้ามลบ
+		if s, err := os.Stat(p); err == nil { files = append(files, file{p, s.Size(), s.ModTime()}); total += s.Size() }
+	}
+	slices.SortFunc(files, func(a, b file) int { return strings.Compare(filepath.Base(a.path), filepath.Base(b.path)) })
+	limit, days := capGBV.Load()<<30, time.Duration(keepDaysV.Load())*24*time.Hour
 	for _, f := range files {
-		s, err := os.Stat(f)
-		if err == nil && (total > capGBV.Load()<<30 || time.Since(s.ModTime()) > time.Duration(keepDaysV.Load())*24*time.Hour) && os.Remove(f) == nil { total -= s.Size() }
+		age := time.Since(f.mod)
+		if age < time.Minute || (total <= limit && age <= days) { continue }
+		if os.Remove(f.path) == nil { total -= f.size }
 	}
 }

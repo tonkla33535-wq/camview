@@ -18,7 +18,8 @@ func fetchStreams(c Camera) ([]streamItem, error) {
 	if err != nil { return nil, fmt.Errorf("อ่านไม่ได้: %v", err) }
 	m := regexp.MustCompile(`(?s)Media>.*?XAddr>([^<]+)<`).FindStringSubmatch(caps)
 	if m == nil { return nil, fmt.Errorf("กล้องไม่ตอบข้อมูลสตรีม") }
-	mx, _ := url.Parse(html.UnescapeString(m[1]))
+	mx, err := url.Parse(html.UnescapeString(m[1]))
+	if err != nil { return nil, fmt.Errorf("กล้องไม่ตอบข้อมูลสตรีม") }
 	media := base + mx.Path
 	prof, err := soap(c, media, `<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>`)
 	if err != nil { return nil, fmt.Errorf("อ่านไม่ได้: %v", err) }

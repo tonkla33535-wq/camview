@@ -10,7 +10,11 @@
 ## ไฟล์ Go
 | ไฟล์ | หน้าที่ |
 |---|---|
-| main.go | `db`, ล็อกอิน/session, `api()` (switch ตาม action), routes, `const version`, `startEngine()` |
+| main.go | `db`, ล็อกอิน/session, `api()` (switch ตาม action), routes, `const version` |
+| engine.go | `engineLoop` เจ้าของโปรเซส go2rtc คนเดียว: เปิดใหม่เมื่อหลุด/ค้าง ปรับสตรีมผ่าน API |
+| store.go | `DB`, `save()` แบบเขียนไฟล์ชั่วคราวแล้วสลับชื่อ, `loadDB()` กู้จากไฟล์สำรอง |
+| update.go | อัปเดตจาก GitHub Releases: ตรวจ SHA-256, ลองรัน, สลับไฟล์, เช็กว่าตอบ, ย้อนกลับ |
+| proc_windows.go / proc_other.go | ซ่อนหน้าต่าง go2rtc, ผูกให้ปิดตาม camview (job object), console สำหรับ -reset |
 | access.go | `canSee(user, cam)` สิทธิ์รายหมวด/รายกล้อง |
 | audit.go | `audit()` เขียน `audit.log`, หน้าประวัติ |
 | backup.go / backups.go | นำออก/นำเข้า zip · สำรอง `data.json` รายวัน/กู้คืน |
@@ -23,7 +27,7 @@
 | recorder.go | DVR/NVR: เพิ่มเครื่องบันทึกแล้วสร้างกล้องรายช่อง |
 | plans.go | แผนผังอาคาร + หมุดกล้อง |
 | settings.go | ตั้งค่า (เก็บวิดีโอ, SMTP, Webhook), ประวัติกล้องหลุด, แจ้งเตือน |
-| rec.go | วงจร watch (ping), บันทึก (go2rtc → mp4), ลบไฟล์เก่า |
+| rec.go | งานเบื้องหลัง `every()` (ping, บันทึก, ลบไฟล์เก่า) |
 | extra.go / last.go / feedback.go | ภาพแคป · ภาพล่าสุดตอนหลุด · แบบฟอร์มส่งความเห็น |
 | disk_unix.go / disk_windows.go | `diskFree` แยกตามระบบ |
 
@@ -43,7 +47,7 @@
 - กล้องล็อกเมื่อรหัสผิดหลายครั้ง (Imou ~30 ครั้ง): ผลผิดรหัสถูกแคช 10 นาที ห้ามวนลองซ้ำ
 
 ## กฎการทำงานพร้อมกัน
-`mu` (global) ถูกถือตลอด `switch q.Action` ใน `api()` → **ห้ามทำ I/O เครือข่ายหรือเรียกฟังก์ชันที่ล็อก `mu` ภายใน** (เช่น `camByID`; ใช้ `findCam` ที่ไม่ล็อก). งานที่ต้องเรียกกล้องให้ทำเป็น endpoint แยก (เช่น `/app/probe`, `/app/info`).
+`mu` (global) ถูกถือตลอด `switch q.Action` ใน `api()` → **ห้ามทำ I/O เครือข่ายหรือเรียกฟังก์ชันที่ล็อก `mu` ภายใน** (เช่น `camByID`; ใช้ `findCam` ที่ไม่ล็อก). งานที่ต้องเรียกกล้องให้ทำเป็น endpoint แยก (เช่น `/app/probe`, `/app/info`). `startEngine()` เรียกขณะถือ `mu` ได้ (แค่ส่งรายการให้ `engineLoop`). `session()`/`current()` คืนสำเนาผู้ใช้ ห้ามคืนตัวชี้เข้า `db`.
 
 ## i18n
 UI เขียนเป็นภาษาไทย; `web/i18n.js` แปลเป็นอังกฤษด้วย MutationObserver จากตาราง `EN{}` (ทั้งข้อความ), `SUB[]` (ท่อนข้อความ), `RX[]` (regex). ข้อความไทยใหม่ทุกจุดต้องเพิ่มคำแปล.
