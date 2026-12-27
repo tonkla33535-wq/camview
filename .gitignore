@@ -1,0 +1,8 @@
+run/*
+!run/.gitkeep
+dist/
+bin/go2rtc*
+*.exe
+data.json*
+go2rtc.yaml
+*.log

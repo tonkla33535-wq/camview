@@ -1,0 +1,49 @@
+# สถาปัตยกรรม
+
+```
+เบราว์เซอร์ (PC/มือถือ)  ──HTTP :8080──►  camview (Go)  ──yaml/restart──►  go2rtc (127.0.0.1:1984 API, :8554 RTSP, :8555 WebRTC)
+                                            │  ONVIF/CGI/RTSP-probe                    │ RTSP
+                                            └──────────────► กล้อง / DVR / NVR ◄───────┘
+```
+ภาพจากกล้องแต่ละตัวมีสตรีม `<id>` (รอง) และ `<id>_hd` (หลัก, ถ้าตั้ง HD). `/api/ws?src=<id>` ถูก proxy ไป go2rtc หลังตรวจสิทธิ์.
+
+## ไฟล์ Go
+| ไฟล์ | หน้าที่ |
+|---|---|
+| main.go | `db`, ล็อกอิน/session, `api()` (switch ตาม action), routes, `const version`, `startEngine()` |
+| access.go | `canSee(user, cam)` สิทธิ์รายหมวด/รายกล้อง |
+| audit.go | `audit()` เขียน `audit.log`, หน้าประวัติ |
+| backup.go / backups.go | นำออก/นำเข้า zip · สำรอง `data.json` รายวัน/กู้คืน |
+| camstore.go | ข้อมูลกล้อง: ONVIF info, SD (Dahua CGI + Digest), `sdAll`, `codecOf` |
+| storage.go | ค่าคงที่เก็บวิดีโอ (`capGB, keepDays`) + สถิติการใช้พื้นที่ |
+| fleet.go | สถานะกล้องทั้งหมด, แผนพื้นที่ 30 วัน, baseline ก่อน/หลังอัปเดต |
+| streams.go | ดึงสตรีม ONVIF, `/app/streams`, สลับ HD |
+| ptzx.go | หมุน/ซูม, preset |
+| probe.go | ทดสอบ RTSP DESCRIBE (Digest/Basic) ก่อนเพิ่มกล้อง |
+| recorder.go | DVR/NVR: เพิ่มเครื่องบันทึกแล้วสร้างกล้องรายช่อง |
+| plans.go | แผนผังอาคาร + หมุดกล้อง |
+| settings.go | ตั้งค่า (เก็บวิดีโอ, SMTP, Webhook), ประวัติกล้องหลุด, แจ้งเตือน |
+| rec.go | วงจร watch (ping), บันทึก (go2rtc → mp4), ลบไฟล์เก่า |
+| extra.go / last.go / feedback.go | ภาพแคป · ภาพล่าสุดตอนหลุด · แบบฟอร์มส่งความเห็น |
+| disk_unix.go / disk_windows.go | `diskFree` แยกตามระบบ |
+
+## ข้อมูล (data.json ใน `dir`)
+`db{Users, Cameras, Feedback, Recorders, Baseline, BaselineAt, Settings, Outages, Plans}`
+`Camera{ID,Name,Group,URL,Onvif,User,Pass,Rec,NVR,Ch,CardGB,HD}` · `User{Name,Role,Salt,Hash,Groups,Cams,...}`
+`dir` = โฟลเดอร์ของ exe หรือ `$CAMVIEW_DIR`. ไฟล์อื่นใน `dir`: go2rtc(.exe), go2rtc.yaml, audit.log, rec/, plans/, last/, backups/.
+
+## ความปลอดภัย (ต้องรักษาไว้)
+- รหัสผ่านผู้ใช้: PBKDF2-SHA256 600k รอบ · บทบาท admin/operator/viewer · ผิด 5 ครั้งต่อ IP ล็อก 5 นาที
+- **admin ใช้ได้เฉพาะจากเครื่องที่รันโปรแกรม** (`here()`: loopback + Host เป็น localhost); admin จากเครื่องอื่นถูกลดเป็น operator; session admin หมดอายุ 30 นาที
+- เครื่องนี้เปิดดู/หมุนได้โดยไม่ล็อกอิน (บทบาท operator) เมื่อมีผู้ใช้แล้ว
+- CSRF: endpoint ที่แก้ข้อมูลต้องมี `Content-Type: application/json` (หรือ image/jpeg|png, application/zip สำหรับอัปโหลด)
+- ทุก endpoint ภาพ/ควบคุมกล้องต้องผ่าน `canSee`
+- URL กล้องจำกัด `rtsp/rtsps/http/https` (go2rtc `exec:` = รันคำสั่งเครื่อง)
+- ห้ามส่งรหัสกล้อง/SMTP ไปเบราว์เซอร์ และห้ามลง log/audit/ข้อความผิดพลาด
+- กล้องล็อกเมื่อรหัสผิดหลายครั้ง (Imou ~30 ครั้ง): ผลผิดรหัสถูกแคช 10 นาที ห้ามวนลองซ้ำ
+
+## กฎการทำงานพร้อมกัน
+`mu` (global) ถูกถือตลอด `switch q.Action` ใน `api()` → **ห้ามทำ I/O เครือข่ายหรือเรียกฟังก์ชันที่ล็อก `mu` ภายใน** (เช่น `camByID`; ใช้ `findCam` ที่ไม่ล็อก). งานที่ต้องเรียกกล้องให้ทำเป็น endpoint แยก (เช่น `/app/probe`, `/app/info`).
+
+## i18n
+UI เขียนเป็นภาษาไทย; `web/i18n.js` แปลเป็นอังกฤษด้วย MutationObserver จากตาราง `EN{}` (ทั้งข้อความ), `SUB[]` (ท่อนข้อความ), `RX[]` (regex). ข้อความไทยใหม่ทุกจุดต้องเพิ่มคำแปล.

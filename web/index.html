@@ -1,0 +1,236 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ดูกล้อง</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#17202b;color:#e8eef4;font:15px/1.6 'IBM Plex Sans Thai',sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;background:#2a394a;border:1px solid #40546a;border-radius:6px;padding:7px 12px}
+button{cursor:pointer}.on{background:#ffb224;color:#17202b;border-color:#ffb224}
+#app{display:flex;min-height:100vh}nav{width:210px;background:#1f2b38;padding:14px;display:flex;flex-direction:column;gap:8px}
+main{flex:1;padding:14px;min-width:0}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.grid{display:grid;gap:6px}#ptz button{min-width:84px;padding:14px 16px;user-select:none}button{touch-action:manipulation}table{border-collapse:collapse}td,th{padding:6px 10px;border-bottom:1px solid #40546a;text-align:left;white-space:nowrap}.ok{color:#4caf50}.no{color:#ff8a80}.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.dc{background:#1f2b38;border-radius:10px;padding:12px}.dc small{opacity:.8}.br{height:14px;border-radius:7px;background:#40546a;overflow:hidden;margin:8px 0}.br i{display:block;height:100%}body.light .dc{background:#e1e7ee}body.light{background:#f4f6f8;color:#17202b}body.light nav,body.light .tile p{background:#e1e7ee}body.light button:not(.on),body.light input,body.light select,body.light textarea{background:#fff;border-color:#9aabbd}body.light #dl{color:#17202b!important}.tile{background:#000;border:2px solid #40546a}.tile.sel{border-color:#ffb224}
+.tile video-stream{display:block;aspect-ratio:16/9}.tile video{width:100%;height:100%}.tile p{margin:0;padding:3px 9px;background:#1f2b38}
+form{display:grid;gap:8px;max-width:380px;margin-bottom:20px}.row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #40546a}
+@media(max-width:700px){#app{display:block}nav{width:auto;flex-direction:row;overflow-x:auto;white-space:nowrap}.grid{grid-template-columns:1fr!important}}
+</style><div id="app"></div>
+<script type="module">
+import {tr,loc,lang} from '/i18n.js';
+import {help as helpPage} from '/help.js';
+import('/video-stream.js').catch(()=>{});
+let S, page='live', group='', cols=2, sel='', login=false;
+const $=s=>document.querySelector(s), app=$('#app');
+const E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function call(p,body){const r=await fetch('/app/'+p,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw alert(tr(await r.text()));return r.json()}
+const act=async b=>{await call('admin',b);load()};
+async function load(){S=await call('state');try{if(S.me&&!S.setup&&!localStorage.help){localStorage.help=1;page='help'}}catch{}draw()}
+const AUTO='ไม่ทราบยี่ห้อ (ตรวจอัตโนมัติด้วย ONVIF)';
+const BR={[AUTO]:['',80],'Dahua / Imou / Amcrest / Lorex':['/cam/realmonitor?channel=1&subtype=1',80],'Hikvision / HiLook / Annke *':['/Streaming/Channels/102',80],'TP-Link Tapo *':['/stream2',2020],'Reolink *':['/h264Preview_01_sub',8000],'Uniview *':['/media/video2',80],'Axis *':['/axis-media/media.amp?videocodec=h264&resolution=640x360',80],'Hanwha / Samsung Wisenet *':['/profile2/media.smp',80],'Vivotek *':['/live.sdp',80],'Foscam *':['/videoSub',888,88],'EZVIZ *':['/H.264',80],'อื่นๆ (ใส่ URL เอง)':['',80]};
+const withPass=(f,u)=>u.replace(/^rtsp:\/\/[^@]*@/,`rtsp://${encodeURIComponent(f.u.value)}:${encodeURIComponent(f.p.value||f.op.value)}@`);
+function draw(){
+ if(!S.me||login){app.innerHTML=`<main><form id="f" autocomplete="off"><h2>${S.setup?'สร้างบัญชีผู้ดูแล':'เข้าสู่ระบบ'}</h2>${S.setup&&!S.local?'<p>กรุณาตั้งค่าครั้งแรกที่เครื่องเซิร์ฟเวอร์</p>':''}<input name="n" placeholder="ชื่อผู้ใช้" required><input name="p" type="password" autocomplete="new-password" placeholder="${S.setup?'รหัส 12 ตัวขึ้นไป มีตัวอักษรและตัวเลข':'รหัสผ่าน'}" required><button class="on">${S.setup?'สร้างบัญชี':'เข้าสู่ระบบ'}</button>${S.me?'<button type="button" id="cancel">กลับ</button>':''}<button type="button" id="lg">${lang=='en'?'ไทย':'EN'}</button></form></main>`;
+  if(S.me)$('#cancel').onclick=()=>{login=false;draw()};
+  $('#f').onsubmit=async e=>{e.preventDefault();const t=e.target;await call('login',{name:t.n.value,password:t.p.value});login=false;load()};return}
+ const admin=S.role=='admin', nav=[['live','ดูสด'],['plan','แผนผัง'],['help','คู่มือ'],...(S.role=='admin'?[['dash','พื้นที่กล้อง'],['fleet','สถานะกล้อง']]:[]),...(admin?[['cams','จัดการกล้อง'],['nvr','เครื่องบันทึก'],['audit','ประวัติการใช้งาน'],['outages','ประวัติกล้องหลุด'],['sysPage','ตั้งค่าระบบ'],['users','ผู้ใช้งาน']]:[]),['fb','ส่งความเห็น'+(admin&&S.feedback?.some(f=>!f.done)?' ●':'')]];
+ app.innerHTML=`<nav>${nav.map(([k,v])=>`<button data-page="${k}" class="${page==k?'on':''}">${v}</button>`).join('')}<span>${E(S.me)}</span><button id="out">${S.anon?'เข้าแบบผู้ดูแล':'ออกจากระบบ'}</button>${S.urls?.length?`<small style="white-space:normal">เปิดบนมือถือ:<br>${S.urls.map(E).join('<br>')}</small>`:''}<button id="theme"></button><button id="lg">${lang=='en'?'ไทย':'EN'}</button><small>เวอร์ชัน ${E(S.version||'')}</small></nav><main></main>`;
+ app.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;draw()});
+ const th=$('#theme'), paint=()=>th.textContent=document.body.classList.contains('light')?'โหมดกลางคืน':'โหมดกลางวัน';paint();th.onclick=()=>{const l=document.body.classList.toggle('light');try{localStorage.theme=l?'light':''}catch{}paint()};
+ $('#out').onclick=async()=>{if(S.anon){login=true;return draw()}await call('logout',{});location.reload()};
+ ({live,cam,cams,nvr,audit,outages,sysPage,plan,users,fb,dash,fleet,help:m=>helpPage(m,admin,E)})[page]($('main'))}
+function video(c){const v=document.createElement('video-stream');v.mode='webrtc,mse,mjpeg';v.src=new URL('/api/ws?src='+c.id,location.href);return v}
+const when=c=>c.last?new Date(c.last*1000).toLocaleString(loc):'';
+function view(c){if(c.online)return video(c);const d=document.createElement('div');d.style.aspectRatio='16/9';d.innerHTML=c.last?`<video muted playsinline preload="auto" src="/last/${c.id}#t=0.001"></video>`:'<p>ยังไม่มีภาพล่าสุด</p>';return d}
+const lost=c=>c.online?'':' ⚠ ออฟไลน์'+(c.last?' — ภาพล่าสุดเมื่อ '+when(c):'');
+function live(m){
+ const groups=[...new Set(S.cameras.map(c=>c.group).filter(Boolean))], list=S.cameras.filter(c=>!group||c.group==group);
+ m.innerHTML=`<div class="bar">${['',...groups].map(g=>`<button data-g="${E(g)}" class="${g==group?'on':''}">${E(g||'ทุกหมวด')}</button>`).join('')}<select id="cols">${[1,2,3,4].map(n=>`<option value="${n}" ${n==cols?'selected':''}>${n} คอลัมน์</option>`).join('')}</select></div>
+ <div class="grid" style="grid-template-columns:repeat(${cols},1fr)"></div>${list.length?'':'<p>ยังไม่มีกล้อง ให้ผู้ดูแลเพิ่มที่เมนูจัดการกล้อง</p>'}`;
+ m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{group=b.dataset.g;draw()});
+ $('#cols').onchange=e=>{cols=+e.target.value;draw()};
+ for(const c of list){const d=document.createElement('div');d.className='tile';d.innerHTML=`<p>${E(c.name)}${c.rec?' ● บันทึก':''}${E(lost(c))||' — กดเพื่อควบคุม'}</p>`;
+  d.prepend(view(c));d.onclick=()=>{sel=c.id;page='cam';draw()};$('.grid').append(d)}}
+function cam(m){
+ const c=S.cameras.find(c=>c.id==sel);if(!c){page='live';return draw()}
+ const ctl=S.role!='viewer', admin=S.role=='admin';
+ m.innerHTML=`<div class="bar"><button id="back">← กลับ</button><b>${E(c.name)}</b><span>${E(c.group||'')}${E(lost(c))}</span></div><div style="max-width:900px">
+ <div class="tile" id="view" style="overflow:hidden"></div><p id="msg" role="status"></p>
+ ${ctl?'<div class="bar" id="ptz"></div>':''}${ctl&&c.ptz?'<div class="bar" id="pre"></div>':''}
+ <div class="bar">${ctl?'<button id="snap">ถ่ายภาพ</button>':''}${c.hd?'<button id="hd">ภาพละเอียด (HD)</button>':''}${admin?`<button id="info">ข้อมูลกล้อง</button><button id="sethd">ตั้งค่าภาพ HD</button><button id="rec" class="${c.rec?'on':''}">${c.rec?'หยุดบันทึก':'เริ่มบันทึก'}</button><button id="set">ตั้งค่ากล้อง</button>${c.ptz?'<button id="boot">รีสตาร์ตกล้อง</button>':''}`:''}</div>
+ <div id="inf"></div>${ctl?'<h3>ดูย้อนหลัง</h3><video id="play" controls playsinline style="width:100%" hidden></video><p><a id="dl" style="color:#ffb224" download hidden>ดาวน์โหลดไฟล์ที่กำลังดู</a></p><div id="list">กำลังโหลด…</div>':''}</div>`;
+ let v=view(c);$('#view').append(v);
+ $('#back').onclick=()=>{page='live';draw()};
+ if($('#snap'))$('#snap').onclick=()=>{const s=v.querySelector('video');if(!c.online||!s?.videoWidth)return;const k=document.createElement('canvas');k.width=s.videoWidth;k.height=s.videoHeight;k.getContext('2d').drawImage(s,0,0);
+  k.toBlob(async b=>{const r=await fetch('/app/snap?id='+c.id,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b});$('#msg').textContent=r.ok?'บันทึกภาพแล้วที่ '+await r.json():await r.text()},'image/jpeg',.92)};
+ const send=async d=>{const r=await fetch('/app/ptz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,dir:d})});if($('#msg')&&(d!='stop'||!r.ok))$('#msg').textContent=r.ok?'':await r.text()};
+ if($('#ptz'))for(const[d,t]of[...(c.ptz?[['left','◀ ซ้าย'],['right','ขวา ▶'],['up','▲ ขึ้น'],['down','▼ ลง']]:[]),['in','ซูมเข้า'],['out','ซูมออก']]){const b=document.createElement('button');b.textContent=t;b.style.touchAction='none';let job,timer;
+  const stop=()=>{if(!job)return;clearTimeout(timer);const j=job;job=null;j.finally(()=>send('stop'))};
+  b.onpointerdown=e=>{if(!c.ptz){$('#msg').textContent='กล้องตัวนี้ซูมไม่ได้';return}b.setPointerCapture(e.pointerId);stop();job=send(d);timer=setTimeout(stop,5000)};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=stop;b.oncontextmenu=e=>e.preventDefault();$('#ptz').append(b)}
+ if($('#hd')){let hd=false;$('#hd').onclick=()=>{hd=!hd;const nv=video({id:c.id+(hd?'_hd':'')});try{v.ondisconnect()}catch{};v.replaceWith(nv);v=nv;$('#hd').classList.toggle('on',hd)}}
+ if($('#pre'))loadPresets(c,admin);
+ if(admin){$('#sethd').onclick=async()=>{$('#msg').textContent=tr('กำลังตรวจหาสตรีมหลัก…');const r=await fetch('/app/hd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id})});if(r.ok){S=await call('state');draw()}else $('#msg').textContent=await r.text()};
+ $('#info').onclick=async()=>{const o=$('#inf');o.textContent='กำลังอ่านข้อมูล…';const r=await fetch('/app/info?id='+c.id);o.innerHTML=r.ok?(await r.json()).map(([k,v])=>`<div class="row"><span>${E(k)}</span><span>${E(v)}</span></div>`).join(''):E(await r.text())};
+  $('#rec').onclick=()=>act({action:'setRec',id:c.id,dir:c.rec?'off':'on'});
+  $('#set').onclick=()=>{page='cams';draw();editCam(c)};
+  if($('#boot'))$('#boot').onclick=async()=>{if(confirm(tr('รีสตาร์ตกล้องนี้? ภาพจะหายประมาณ 1–2 นาที')))await send('reboot')}}
+ if(ctl)call('records?id='+c.id).then(l=>{const o=$('#list');o.textContent=l.length?'':'ยังไม่มีไฟล์บันทึก';for(const n of l.reverse()){const b=document.createElement('button');b.textContent=n.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*/,'$3/$2/$1 $4:$5');b.style.margin='3px';
+   b.onclick=()=>{const p=$('#play');p.hidden=false;p.src=`/rec/${c.id}/${n}`;p.play();const a=$('#dl');a.href=p.src;a.hidden=false};o.append(b)}})}
+setInterval(async()=>{if(!S?.me)return;const r=await fetch('/app/state').catch(()=>0);let t='ติดต่อเซิร์ฟเวอร์ไม่ได้';
+ if(r&&r.ok){const n=await r.json();if(!n.me)return;const key=x=>x.cameras.map(c=>c.id+c.online).join();if(key(n)!=key(S)){S=n;if(!login&&(page=='live'||page=='cam'))draw()}const bad=n.cameras.filter(c=>!c.online).map(c=>c.name);t=(bad.length?'⚠ กล้องออฟไลน์: '+bad.join(', '):'')+(n.diskLow?(bad.length?' | ':'')+'⚠ ดิสก์ที่เก็บวิดีโอใกล้เต็ม':'')}
+ let a=$('#alert');if(!a){a=document.createElement('div');a.id='alert';a.setAttribute('role','alert');a.style.cssText='position:fixed;right:12px;bottom:12px;background:#b3261e;color:#fff;padding:10px 16px;border-radius:6px;z-index:9';document.body.append(a)}
+ a.textContent=t;a.hidden=!t},10000);
+function cams(m){
+ m.innerHTML=`<h2>เพิ่มกล้อง</h2><div class="bar"><button id="scan">ค้นหากล้องในวงแลน</button><span id="found"></span></div>
+ <form id="f"><input name="n" placeholder="ชื่อกล้อง เช่น หน้าบ้าน" required><input name="g" placeholder="หมวด เช่น ภายนอก"><select name="b">${Object.keys(BR).map(k=>`<option>${k}</option>`).join('')}</select><input name="ip" placeholder="IP เช่น 192.168.1.64"><input name="u" placeholder="ชื่อผู้ใช้ของกล้อง"><input name="p" type="password" placeholder="รหัสผ่านของกล้อง"><input name="op" type="password" placeholder="รหัส ONVIF / Safety Code (ถ้าต่างจากรหัสดูภาพ)"><input name="url" placeholder="URL เอง (เฉพาะ อื่นๆ)"><label><input name="z" type="checkbox"> กล้องหมุนได้ (ONVIF PTZ)</label><input name="port" type="number" placeholder="พอร์ต ONVIF (เว้นว่าง = ตามยี่ห้อ)"><button type="button" id="tt">ทดสอบการเชื่อมต่อ</button><button type="button" id="gs">ดึงสตรีมจากกล้อง (ONVIF)</button><small>* ยังไม่ได้ทดสอบกับกล้องจริง ถ้าภาพไม่ขึ้นให้เลือก "ตรวจอัตโนมัติ" หรือกด "ดึงสตรีมจากกล้อง (ONVIF)"</small><div id="sl"></div><button class="on">เพิ่มกล้อง</button></form>
+ ${S.cameras.filter(c=>!c.nvr).map(c=>`<div class="row">${E(c.name)} (${E(c.group||'ไม่มีหมวด')})<span><button data-edit="${c.id}">แก้ไข</button> <button data-id="${c.id}">ลบ</button></span></div>`).join('')}<div id="edit"></div><h2>สำรองและย้ายไฟล์บันทึก</h2><div class="bar"><button id="ex">นำออกไฟล์บันทึก</button><button id="exs">นำออกพร้อมการตั้งค่ากล้อง (รวมกล้องและบัญชีผู้ใช้)</button></div><label>นำเข้าไฟล์ .zip<br><input id="im" type="file" accept=".zip"></label><p id="st" role="status"></p>`;
+ $('#ex').onclick=()=>location.href='/app/export';
+ backupsUI(m);
+ $('#exs').onclick=()=>location.href='/app/export?settings=1';
+ $('#im').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#st').textContent='กำลังนำเข้า…';const r=await fetch('/app/import',{method:'POST',headers:{'Content-Type':'application/zip'},body:f});if(!r.ok){$('#st').textContent=await r.text();return}const n=await r.json();S=await call('state');draw();$('#st').textContent=`นำเข้าแล้ว: ไฟล์บันทึก ${n.files} ไฟล์ กล้อง ${n.cameras} ตัว`};
+ const f=$('#f');
+ $('#gs').onclick=()=>getStreams(f);$('#tt').onclick=()=>testConn(f);
+ m.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editCam(S.cameras.find(c=>c.id==b.dataset.edit)));
+ $('#scan').onclick=async()=>{const o=$('#found');o.textContent='กำลังค้นหา…';const l=await call('discover');o.textContent=l.length?'':'ไม่พบ ให้กรอก IP เอง';for(const ip of l){const b=document.createElement('button');b.textContent=ip;b.onclick=()=>f.ip.value=ip;o.append(b)}};
+ f.onsubmit=e=>{e.preventDefault();if(f.b.value==AUTO)return autoAdd(f);const[path,port,rp=554]=BR[f.b.value],u=f.u.value,p=f.p.value,ip=f.ip.value.trim();
+  act({action:'addCamera',camera:{name:f.n.value,group:f.g.value,url:path?`rtsp://${encodeURIComponent(u)}:${encodeURIComponent(p)}@${ip}:${rp}${path}`:f.url.value,onvif:f.z.checked?ip+':'+(f.port.value||port):'',user:u,pass:f.op.value||p}})};
+ m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>confirm(tr('ลบกล้องนี้?'))&&act({action:'delCamera',id:b.dataset.id}))}
+const chPath=(b,n)=>b.startsWith('Hik')?`/Streaming/Channels/${n}02`:b.startsWith('Dahua')?`/cam/realmonitor?channel=${n}&subtype=1`:null;
+async function addNvr(f,n){const ip=f.ip.value.trim(),u=f.u.value,p=f.p.value;if(!chPath(f.b.value,1)){alert(tr('ช่อง DVR/NVR รองรับเฉพาะ Hikvision และ Dahua'));return}
+ for(let i=1;i<=Math.min(n,64);i++)await call('admin',{action:'addCamera',camera:{name:`${f.n.value} ${i}`,group:f.g.value,url:`rtsp://${encodeURIComponent(u)}:${encodeURIComponent(p)}@${ip}:554${chPath(f.b.value,i)}`,onvif:'',user:u,pass:p}});load()}
+async function autoAdd(f){const o=$('#sl'),ip=f.ip.value.trim(),port=f.port.value||80;o.textContent=tr('กำลังตรวจสอบสตรีม…');
+ const r=await fetch('/app/streams',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera:{onvif:ip+':'+port,user:f.u.value,pass:f.op.value||f.p.value}})});
+ if(!r.ok){o.textContent=await r.text();return}
+ const L=(await r.json()).map(s=>{const m=s.Info.match(/^(\d+)x(\d+)/)||[0,0,0];return{...s,px:m[1]*m[2],w:+m[1]}}).filter(s=>/H264/.test(s.Info));
+ if(!L.length){o.textContent=tr('ไม่พบสตรีม H264 ให้เลือกยี่ห้อเอง');return}
+ L.sort((a,b)=>a.px-b.px);const s=L.find(x=>x.w>=640)||L[L.length-1];
+ await call('admin',{action:'addCamera',camera:{name:f.n.value,group:f.g.value,url:withPass(f,s.URL),onvif:ip+':'+port,user:f.u.value,pass:f.op.value||f.p.value}});load()}
+async function getStreams(f){const ip=f.ip.value.trim(),port=f.port.value||BR[f.b.value][1],o=$('#sl');o.textContent='กำลังอ่านข้อมูลสตรีม…';
+ const r=await fetch('/app/streams',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera:{onvif:ip+':'+port,user:f.u.value,pass:f.op.value||f.p.value}})});
+ if(!r.ok){o.textContent=await r.text();return}
+ const L=await r.json();o.innerHTML='';if(!L.length)o.textContent='ไม่พบสตรีม';
+ for(const s of L){const b=document.createElement('button');b.type='button';b.textContent=s.Name+' '+s.Info;b.onclick=()=>{f.b.value='อื่นๆ (ใส่ URL เอง)';f.url.value=withPass(f,s.URL);f.z.checked=true;f.port.value=port;f.ip.value=ip;o.textContent='เลือกแล้ว: '+s.Name+' '+s.Info};o.append(b)}}
+function editCam(c){
+ const inp=(n,l,v='',t='text')=>`<label>${l}<br><input name="${n}" type="${t}" value="${E(v)}" autocomplete="new-password" style="width:100%"></label>`;
+ $('#edit').innerHTML=`<form id="ef"><h2>แก้ไข ${E(c.name)}</h2>${inp('n','ชื่อกล้อง',c.name)}${inp('g','หมวด',c.group)}${inp('ip','IP',c.host)}${inp('u','ชื่อผู้ใช้ของกล้อง',c.user)}${inp('p','รหัสดูภาพ (เว้นว่าง = ใช้เดิม)','','password')}${inp('op','รหัส ONVIF / Safety Code (เว้นว่าง = ใช้เดิม)','','password')}<label><input name="z" type="checkbox" ${c.ptz?'checked':''}> กล้องหมุนได้ (ONVIF PTZ)</label>${inp('port','พอร์ต ONVIF',c.onvif.split(':')[1]||80,'number')}<button class="on">บันทึก</button></form>`;
+ const f=$('#ef');f.scrollIntoView();
+ f.onsubmit=e=>{e.preventDefault();const ip=f.ip.value.trim();
+  act({action:'editCamera',id:c.id,ip,password:f.p.value,camera:{name:f.n.value,group:f.g.value,user:f.u.value,pass:f.op.value,onvif:f.z.checked?ip+':'+(f.port.value||80):''}})}}
+function fb(m){
+ const T={bug:'แจ้งปัญหา',idea:'ข้อเสนอแนะ',praise:'ชมเชย',other:'อื่นๆ'};
+ m.innerHTML=`<h2>ส่งความเห็นถึงผู้ดูแลระบบ</h2><form id="f"><select name="k">${Object.entries(T).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select name="c"><option value="">ไม่เกี่ยวกับกล้องตัวใด</option>${S.cameras.map(c=>`<option>${E(c.name)}</option>`).join('')}</select><textarea name="t" rows="5" maxlength="1000" placeholder="เล่าปัญหาหรือสิ่งที่อยากให้ปรับปรุง (อย่าใส่รหัสผ่านหรือข้อมูลผู้ป่วย)" required></textarea><button class="on">ส่ง</button></form><p id="st" role="status"></p>
+ ${S.feedback?`<h2>ความเห็นที่ได้รับ (${S.feedback.length})</h2><div class="bar"><button id="csv">ดาวน์โหลดเป็น CSV (เปิดใน Excel)</button></div>${S.feedback.slice().reverse().map(f=>`<div class="row" style="align-items:flex-start;gap:10px"><span style="white-space:pre-wrap;${f.done?'opacity:.5':''}"><b>${E(T[f.kind]||'')}</b> ${E(f.camera||'')} — ${E(f.user)} ${E(new Date(f.time).toLocaleString(loc))}\n${E(f.text)}</span><span><button data-d="${f.id}">${f.done?'ยังไม่เสร็จ':'เสร็จแล้ว'}</button> <button data-x="${f.id}">ลบ</button></span></div>`).join('')||'<p>ยังไม่มี</p>'}`:''}`;
+ $('#f').onsubmit=async e=>{e.preventDefault();const f=e.target;await call('feedback',{kind:f.k.value,text:f.t.value,camera:{name:f.c.value}});S=await call('state');draw();$('#st').textContent='ส่งแล้ว ขอบคุณค่ะ'};
+ if($('#csv'))$('#csv').onclick=()=>location.href='/app/feedback.csv';
+ m.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>act({action:'fbDone',id:b.dataset.d}));
+ m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>confirm(tr('ลบรายการนี้?'))&&act({action:'fbDel',id:b.dataset.x}))}
+function dash(m){
+ const fm=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':(b/1e6).toFixed(0)+' MB';
+ m.innerHTML=`<h2>พื้นที่การ์ดในกล้อง</h2><div class="bar"><button id="rf" class="on">ตรวจสอบใหม่</button><span id="ts"></span></div><div id="sm"></div><div class="dg" id="dg"></div>`;
+ const run=async fresh=>{$('#dg').textContent='กำลังตรวจสอบ…';const r=await fetch('/app/sd'+(fresh?'?fresh=1':''));if(!r.ok){$('#dg').textContent=await r.text();return}
+  const L=await r.json(),ok=L.filter(c=>!c.Err),U=ok.reduce((a,c)=>a+c.Used,0),T=ok.reduce((a,c)=>a+c.Total,0);
+  $('#sm').innerHTML=`<div class="dc" style="margin-bottom:12px"><b>รวมทุกกล้อง</b> ${T?fm(U)+' / '+fm(T):'-'}<div class="br"><i style="width:${T?U/T*100:0}%;background:#ffb224"></i></div><small>อ่านได้ ${ok.length} จาก ${L.length} ตัว</small></div>`;
+  $('#dg').innerHTML=L.sort((a,b)=>(b.Total?b.Used/b.Total:-1)-(a.Total?a.Used/a.Total:-1)).map(c=>{const p=c.Total?c.Used/c.Total*100:0,col=p>90?'#d9534f':p>70?'#ffb224':'#4caf50';
+   return `<div class="dc"><b>${E(c.Name)}</b> <small>${E(c.Group||'')}</small>${c.Err?`<p>⚠ ${E(c.Err)}</p>`:`<div class="br"><i style="width:${p}%;background:${col}"></i></div><div>${fm(c.Used)} / ${fm(c.Total)} (${p.toFixed(0)}%)</div><small>ว่าง</small> <b>${fm(c.Total-c.Used)}</b>`}</div>`}).join('')||'<p>ยังไม่มีกล้อง</p>';
+  $('#ts').innerHTML='<small>ตรวจสอบเมื่อ</small> '+new Date().toLocaleTimeString(loc)};
+ $('#rf').onclick=()=>run(true);run(false)}
+function nvr(m){
+ const inp=(n,l,v='',t='text')=>`<input name="${n}" type="${t}" placeholder="${l}" value="${E(v)}" autocomplete="new-password">`;
+ const B=b=>`<select name="b"><option value="hik" ${b=='hik'?'selected':''}>Hikvision / HiLook / Annke</option><option value="dahua" ${b=='dahua'?'selected':''}>Dahua / Imou / Amcrest / Lorex</option></select>`;
+ m.innerHTML=`<h2>เพิ่มเครื่องบันทึก (DVR/NVR)</h2><form id="f">${inp('n','ชื่อเครื่อง เช่น ตึก A')}${B('hik')}${inp('ip','IP ของเครื่องบันทึก')}${inp('u','ชื่อผู้ใช้')}${inp('p','รหัสผ่าน','','password')}${inp('c','จำนวนช่อง (1–64)','','number')}<button class="on">เพิ่มเครื่องบันทึก</button></form><p>กล้องทุกช่องจะถูกสร้างและจัดอยู่ในหมวดชื่อเดียวกับเครื่อง</p>
+ <h2>เครื่องบันทึกที่มี</h2>${(S.recorders||[]).map(r=>`<div class="row"><span>${E(r.name)} — ${E(r.ip)} — ${r.channels} ช่อง</span><span><button data-e="${r.id}">แก้ไข</button> <button data-x="${r.id}">ลบ</button></span></div>`).join('')||'<p>ยังไม่มี</p>'}<div id="edit"></div>`;
+ $('#f').onsubmit=e=>{e.preventDefault();const f=e.target;act({action:'addRecorder',recorder:{Name:f.n.value,Brand:f.b.value,IP:f.ip.value.trim(),User:f.u.value,Pass:f.p.value,Channels:+f.c.value}})};
+ m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>confirm(tr('ลบเครื่องบันทึกนี้และกล้องทุกช่อง?'))&&act({action:'delRecorder',id:b.dataset.x}));
+ m.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const r=S.recorders.find(x=>x.id==b.dataset.e);
+  $('#edit').innerHTML=`<form id="ef"><h2>แก้ไข ${E(r.name)}</h2>${inp('n','ชื่อเครื่อง',r.name)}${inp('ip','IP ของเครื่องบันทึก',r.ip)}${inp('u','ชื่อผู้ใช้',r.user)}${inp('p','รหัสผ่านใหม่ (เว้นว่าง = ใช้เดิม)','','password')}${inp('c','จำนวนช่อง (1–64)',r.channels,'number')}<button class="on">บันทึก</button></form>`;
+  const f=$('#ef');f.scrollIntoView();f.onsubmit=e=>{e.preventDefault();act({action:'editRecorder',id:r.id,recorder:{Name:f.n.value,IP:f.ip.value.trim(),User:f.u.value,Pass:f.p.value,Channels:+f.c.value,Brand:r.brand}})}})}
+function fleet(m){
+ const ST={ok:'ONVIF ปกติ','bad-password':'รหัส ONVIF ผิด','no-response':'ไม่ตอบ ONVIF','no-onvif':'ไม่ได้ตั้ง ONVIF'},gd=k=>k*0.0108;let last=null;
+ m.innerHTML=`<h2>สถานะกล้องและแผนพื้นที่ 30 วัน</h2><div class="bar"><button id="rf" class="on">ตรวจสอบใหม่</button><button id="bl">บันทึกสถานะนี้เป็นฐานเปรียบเทียบ</button><button id="csv">ดาวน์โหลด CSV</button><span id="ts"></span></div><div style="overflow-x:auto"><table id="ft"></table></div><p>ตัวเลขประมาณจากอัตราบิตสูงสุดที่ตั้งในกล้อง (ค่าจริงมักต่ำกว่า) และสมมติว่าการ์ดบันทึกสตรีมหลักตลอดเวลา</p><p>โปรแกรมดูเวอร์ชันเฟิร์มแวร์ได้ แต่ไม่อัปเดตให้ ให้อัปเดตผ่านแอปของผู้ผลิต (เช่น Imou Life) แล้วกลับมาเทียบกับฐาน</p>`;
+ const diff=(c,b)=>{if(!b)return'<small>ยังไม่มีฐาน</small>';const d=[['FW','เฟิร์มแวร์'],['Model','รุ่น'],['Auth','สถานะ'],['Online','สถานะ'],['Codec','ชนิดภาพ']].filter(([k])=>c[k]!==b[k]).map(x=>x[1]);return d.length?`<span class="no">เปลี่ยน:</span> ${[...new Set(d)].map(x=>`<span>${x}</span>`).join(', ')}`:'<span class="ok">เหมือนเดิม</span>'};
+ const run=async fresh=>{$('#ft').innerHTML='<tr><td>กำลังตรวจสอบ…</td></tr>';const r=await fetch('/app/fleet'+(fresh?'?fresh=1':''));if(!r.ok){$('#ft').innerHTML='<tr><td>'+E(await r.text())+'</td></tr>';return}
+  const d=await r.json();last=d.cams;const B=Object.fromEntries((d.baseline||[]).map(b=>[b.ID,b]));
+  $('#ft').innerHTML='<tr>'+['กล้อง','ยี่ห้อ / รุ่น','เฟิร์มแวร์','สถานะ','ชนิดภาพ','บิตเรตหลัก / รอง','GB ต่อวัน (หลัก)','ต้องใช้ 30 วัน','ขนาดการ์ด (GB)','ผล','เทียบกับฐาน'].map(h=>`<th>${h}</th>`).join('')+'</tr>'+d.cams.map(c=>{
+   const pd=gd(c.MainKbps),need=pd*30,days=c.CardGB&&pd?c.CardGB/pd:0;
+   const res=!pd?'-':!c.CardGB?'<span>ใส่ขนาดการ์ด</span>':days>=30?`<span class="ok">พอ 30 วัน</span> <small>(~${days.toFixed(0)} <span>วัน</span>)</small>`:`<span class="no">ไม่พอ 30 วัน</span> <small>(~${days.toFixed(0)} <span>วัน</span>)</small>`;
+   const clk=Math.abs(c.ClockOff)>120?' <span class="no">นาฬิกาเพี้ยน</span>':'';
+   return `<tr><td><b>${E(c.Name)}</b> <small>${E(c.Group||'')}</small></td><td>${E(c.Brand)} ${E(c.Model)}</td><td>${E(c.FW)}</td><td>${c.Online?'':'<span class="no">⚠ ออฟไลน์</span> '}<span>${ST[c.Auth]||''}</span>${clk}</td><td>${E(c.Codec||'-')}</td><td>${c.MainKbps||'-'} / ${c.SubKbps||'-'} kbps</td><td>${pd?pd.toFixed(1)+' GB':'-'}</td><td>${pd?need.toFixed(0)+' GB':'-'}</td><td><input type="number" min="0" step="1" value="${c.CardGB||''}" data-id="${c.ID}" style="width:80px"></td><td>${res}</td><td>${diff(c,B[c.ID])}</td></tr>`}).join('');
+  $('#ts').innerHTML=(d.at?'<small>ฐานเมื่อ</small> '+E(new Date(d.at).toLocaleString(loc)):'');
+  m.querySelectorAll('input[data-id]').forEach(i=>i.onchange=async()=>{await call('admin',{action:'setCard',id:i.dataset.id,num:+i.value||0});run(false)})};
+ $('#rf').onclick=()=>run(true);
+ $('#bl').onclick=async()=>{await call('baseline',{});run(false)};
+ $('#csv').onclick=()=>{if(!last)return;const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Name','Group','Brand','Model','Firmware','Serial','Status','Codec','MainKbps','SubKbps','GB/day','GB/30days','CardGB']].concat(last.map(c=>[c.Name,c.Group,c.Brand,c.Model,c.FW,c.Serial,ST[c.Auth],c.Codec,c.MainKbps,c.SubKbps,gd(c.MainKbps).toFixed(1),(gd(c.MainKbps)*30).toFixed(0),c.CardGB]));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='cameras.csv';a.click()};
+ run(false)}
+async function testConn(f){const o=$('#sl'),ip=f.ip.value.trim();o.textContent=tr('กำลังทดสอบ…');
+ if(f.b.value==AUTO){const r=await fetch('/app/streams',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera:{onvif:ip+':'+(f.port.value||80),user:f.u.value,pass:f.op.value||f.p.value}})});
+  if(!r.ok){const t=await r.text();o.textContent='✘ '+(t.includes('NotAuthorized')?tr('รหัส ONVIF ไม่ถูก (Imou ใช้ Safety Code ใต้กล้อง)'):tr(t));return}
+  const L=await r.json();o.textContent=L.length?'✔ '+tr('ติดต่อกล้องได้ พบสตรีม')+' '+L.length:'✘ '+tr('ไม่พบสตรีม');return}
+ const[path,,rp=554]=BR[f.b.value],url=path?`rtsp://${encodeURIComponent(f.u.value)}:${encodeURIComponent(f.p.value)}@${ip}:${rp}${path}`:f.url.value;
+ const r=await fetch('/app/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera:{URL:url}})});
+ if(!r.ok){o.textContent=await r.text();return}const d=await r.json();o.textContent=(d.ok?'✔ ':'✘ ')+tr(d.msg)}
+function backupsUI(m){const d=document.createElement('div');d.innerHTML='<h2>สำรองข้อมูลตั้งค่าอัตโนมัติ</h2><p>โปรแกรมสำรองไฟล์ตั้งค่า (กล้อง ผู้ใช้) ทุกวัน เก็บ 7 วันล่าสุด</p><div class="bar"><button id="bn">สำรองตอนนี้</button></div><div id="bl2"></div>';m.append(d);
+ const post=b=>fetch('/app/backups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ const show=async()=>{const L=await(await fetch('/app/backups')).json();$('#bl2').innerHTML=L.map(f=>`<div class="row"><span>${E(new Date(f.Time).toLocaleString(loc))} <small>${E(f.Name)}</small></span><button data-n="${E(f.Name)}">กู้คืน</button></div>`).join('')||'<p>ยังไม่มีไฟล์สำรอง</p>';
+  d.querySelectorAll('[data-n]').forEach(b=>b.onclick=async()=>{if(!confirm(tr('กู้คืนข้อมูลชุดนี้? ข้อมูลปัจจุบันจะถูกสำรองไว้ก่อน')))return;const r=await post({action:'restore',name:b.dataset.n});if(!r.ok){alert(tr(await r.text()));return}load()})};
+ $('#bn').onclick=async()=>{await post({action:'now'});show()};show()}
+function audit(m){
+ const A={login:'เข้าสู่ระบบ','login-fail':'เข้าสู่ระบบไม่สำเร็จ',logout:'ออกจากระบบ',ptz:'หมุนกล้อง',view:'ดูกล้อง',playback:'ดูย้อนหลัง',snapshot:'ถ่ายภาพ',addCamera:'เพิ่มกล้อง',editCamera:'แก้ไขกล้อง',delCamera:'ลบกล้อง',addUser:'เพิ่มผู้ใช้',delUser:'ลบผู้ใช้',setAccess:'ตั้งสิทธิ์กล้อง',setRec:'เริ่ม/หยุดบันทึก',restore:'กู้คืนข้อมูล',backup:'สำรองข้อมูล',export:'นำออกข้อมูล',import:'นำเข้าข้อมูล'};
+ m.innerHTML='<h2>ประวัติการใช้งาน</h2><div class="bar"><input id="q" placeholder="กรองข้อความ"><button id="csv">ดาวน์โหลดเป็น CSV (เปิดใน Excel)</button></div><div style="overflow-x:auto"><table id="at"></table></div>';
+ let rows=[];const paint=()=>{const q=$('#q').value.toLowerCase();$('#at').innerHTML='<tr>'+['เวลา','ผู้ใช้','เครื่อง','การกระทำ','รายละเอียด'].map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.filter(r=>!q||r.join(' ').toLowerCase().includes(q)).slice(0,300).map(r=>`<tr><td>${E(new Date(r[0]).toLocaleString(loc))}</td><td>${E(r[1])}</td><td>${E(r[2])}</td><td>${E(A[r[3]]||r[3])}</td><td>${E(r[4])}</td></tr>`).join('')};
+ $('#q').oninput=paint;$('#csv').onclick=()=>location.href='/app/audit?csv=1';
+ fetch('/app/audit').then(r=>r.json()).then(r=>{rows=r;paint()})}
+async function loadPresets(c,admin){const o=$('#pre');if(!o)return;const r=await fetch('/app/presets?id='+c.id);if(!r.ok){o.textContent='';return}const L=await r.json();
+ o.innerHTML=`<select id="ps">${L.map(p=>`<option value="${E(p.Token)}">${E(p.Name||p.Token)}</option>`).join('')||'<option value="">ยังไม่มีจุดที่ตั้งไว้</option>'}</select><button id="pg">ไปที่จุดนี้</button>${admin?'<input id="pn" placeholder="ชื่อจุดใหม่"><button id="pset">บันทึกตำแหน่งปัจจุบัน</button><button id="pdel">ลบจุดนี้</button>':''}`;
+ const post=b=>fetch('/app/presets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,...b})}).then(async r=>{$('#msg').textContent=r.ok?'':await r.text();return r.ok});
+ $('#pg').onclick=()=>$('#ps').value&&post({action:'goto',token:$('#ps').value});
+ if(admin){$('#pset').onclick=async()=>{if($('#pn').value&&await post({action:'set',name:$('#pn').value}))loadPresets(c,admin)};$('#pdel').onclick=async()=>{if($('#ps').value&&confirm(tr('ลบจุดนี้?'))&&await post({action:'remove',token:$('#ps').value}))loadPresets(c,admin)}}}
+let planId='',planEdit=false;
+function plan(m){
+ const admin=S.role=='admin',P=S.plans||[],cur=P.find(p=>p.id==planId)||P[0];planId=cur?cur.id:'';
+ m.innerHTML=`<h2>แผนผังอาคาร</h2><div class="bar">${P.length?`<select id="pl">${P.map(p=>`<option value="${p.id}" ${p.id==planId?'selected':''}>${E(p.name)}</option>`).join('')}</select>`:''}${admin&&cur?`<button id="pe" class="${planEdit?'on':''}">แก้ไขตำแหน่งกล้อง</button><button id="pd">ลบแผนผังนี้</button>`:''}</div>${P.length?'':'<p>ยังไม่มีแผนผัง</p>'}<div id="pw" style="position:relative;display:inline-block;max-width:100%">${cur?`<img id="pimg" src="/plan/${cur.id}" style="max-width:100%;display:block">`:''}</div><div id="pt"></div>${admin?'<h3>เพิ่มแผนผังใหม่</h3><div class="bar"><input id="pn" placeholder="ชื่อแผนผัง เช่น ตึก A ชั้น 1"><input id="pf" type="file" accept="image/png,image/jpeg"><button id="pu" class="on">อัปโหลด</button></div><p>รองรับ PNG/JPG ไม่เกิน 6 MB</p>':''}`;
+ let pins=cur?JSON.parse(JSON.stringify(cur.pins)):[];
+ const paint=()=>{const w=$('#pw');w.querySelectorAll('.pin').forEach(x=>x.remove());pins.forEach((pn,i)=>{const c=S.cameras.find(x=>x.id==pn.Cam);if(!c)return;const d=document.createElement('div');d.className='pin';d.style.cssText=`position:absolute;left:${pn.X*100}%;top:${pn.Y*100}%;transform:translate(-50%,-50%);cursor:pointer;text-align:center`;d.innerHTML=`<div style="width:22px;height:22px;border-radius:50%;margin:auto;border:3px solid #fff;background:${c.online?'#4caf50':'#d9534f'}"></div><small style="background:rgba(0,0,0,.65);color:#fff;padding:1px 6px;border-radius:4px;white-space:nowrap">${E(c.name)}</small>`;d.onclick=e=>{e.stopPropagation();if(planEdit){pins.splice(i,1);paint()}else{sel=c.id;page='cam';draw()}};w.append(d)})};
+ paint();
+ if($('#pl'))$('#pl').onchange=e=>{planId=e.target.value;planEdit=false;draw()};
+ if(admin&&cur){
+  $('#pe').onclick=()=>{planEdit=!planEdit;draw()};
+  $('#pd').onclick=()=>confirm(tr('ลบแผนผังนี้?'))&&act({action:'delPlan',id:cur.id});
+  if(planEdit){$('#pt').innerHTML=`<div class="bar"><select id="pc">${S.cameras.map(c=>`<option value="${c.id}">${E(c.name)}</option>`).join('')}</select><button id="ps" class="on">บันทึกตำแหน่ง</button></div><p>คลิกที่ภาพเพื่อวางกล้องที่เลือก คลิกที่จุดเพื่อลบ</p>`;
+   $('#pimg').onclick=e=>{const r=e.target.getBoundingClientRect(),cam=$('#pc').value,x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;pins=pins.filter(p=>p.Cam!=cam);pins.push({Cam:cam,X:+x.toFixed(4),Y:+y.toFixed(4)});paint()};
+   $('#ps').onclick=()=>{planEdit=false;act({action:'setPins',id:cur.id,pins})}}}
+ if(admin)$('#pu').onclick=async()=>{const f=$('#pf').files[0],n=$('#pn').value.trim();if(!f||!n){alert(tr('ใส่ชื่อและเลือกไฟล์ภาพ'));return}const r=await fetch('/app/planupload?name='+encodeURIComponent(n),{method:'POST',headers:{'Content-Type':f.type},body:f});if(!r.ok){alert(tr(await r.text()));return}planId=(await r.json()).id;S=await call('state');draw()}}
+function outages(m){
+ m.innerHTML='<h2>ประวัติกล้องหลุด</h2><div class="bar"><button id="csv">ดาวน์โหลดเป็น CSV (เปิดใน Excel)</button></div><div id="os"></div><div style="overflow-x:auto"><table id="ot"></table></div>';
+ $('#csv').onclick=()=>location.href='/app/outages?csv=1';
+ fetch('/app/outages').then(r=>r.json()).then(L=>{
+  const dur=(a,b)=>{const s=Math.max(0,((b?new Date(b):new Date())-new Date(a))/1000);return s<60?Math.round(s)+' วินาที':s<3600?Math.round(s/60)+' นาที':(s/3600).toFixed(1)+' ชม.'},cnt={};
+  L.forEach(o=>cnt[o.Name]=(cnt[o.Name]||0)+1);
+  $('#os').innerHTML=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([n,k])=>`<div class="row"><span>${E(n)}</span><span>${k} <small>จำนวนครั้ง</small></span></div>`).join('');
+  $('#ot').innerHTML='<tr>'+['กล้อง / เครื่องบันทึก','เริ่ม','สิ้นสุด','ระยะเวลา'].map(h=>`<th>${h}</th>`).join('')+'</tr>'+L.slice(0,300).map(o=>`<tr><td>${E(o.Name)}</td><td>${E(new Date(o.From).toLocaleString(loc))}</td><td>${o.To?E(new Date(o.To).toLocaleString(loc)):'<span class="no">ยังหลุดอยู่</span>'}</td><td>${dur(o.From,o.To)}</td></tr>`).join('')})}
+async function sysPage(m){
+ const r=await fetch('/app/settings');if(!r.ok){m.textContent=await r.text();return}const s=await r.json(),fm=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':(b/1e6).toFixed(0)+' MB';
+ const inp=(n,l,v='',t='text')=>`<label>${l}<br><input name="${n}" type="${t}" value="${E(v)}" autocomplete="new-password" style="width:100%"></label>`;
+ const post=b=>fetch('/app/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ m.innerHTML=`<h2>การเก็บวิดีโอ</h2><div class="dc" style="margin-bottom:12px"><small>โฟลเดอร์ที่ใช้อยู่</small> ${E(s.RecPath)}<br><small>ไฟล์บันทึกทั้งหมด</small> ${fm(s.Used)}<br><small>ที่ว่างในไดรฟ์</small> ${s.Total>0?fm(s.Free)+' / '+fm(s.Total):'-'}</div>
+ <form id="f1">${inp('d','เก็บย้อนหลังกี่วัน',s.KeepDays,'number')}${inp('c','ขนาดรวมสูงสุด (GB)',s.CapGB,'number')}${inp('dir','โฟลเดอร์เก็บวิดีโอ (เว้นว่าง = ค่าเริ่มต้น เช่น D:\\CameraRec)',s.RecDir)}<button class="on">บันทึก</button></form>
+ <p>ไฟล์ที่บันทึกไว้แล้วจะไม่ถูกย้ายเมื่อเปลี่ยนโฟลเดอร์ ลบไฟล์เก่าเมื่อเกินจำนวนวันหรือขนาดรวมที่ตั้งไว้</p>
+ <div class="bar"><button id="ra">เริ่มบันทึกทุกกล้อง</button><button id="rs">หยุดบันทึกทุกกล้อง</button></div><p id="sm1" role="status"></p>
+ <h2>การแจ้งเตือนเมื่อกล้องหลุด</h2><form id="f2">${inp('h','เซิร์ฟเวอร์อีเมล (SMTP)',s.SMTPHost)}${inp('pt','พอร์ต (เช่น 25 หรือ 587)',s.SMTPPort||'','number')}${inp('u','ชื่อผู้ใช้อีเมล (ถ้าไม่ต้องใช้ เว้นว่าง)',s.SMTPUser)}${inp('p',s.SMTPPassSet?'รหัสผ่านอีเมล (เว้นว่าง = ใช้เดิม)':'รหัสผ่านอีเมล','','password')}${inp('fr','อีเมลผู้ส่ง',s.MailFrom)}${inp('to','อีเมลผู้รับ (คั่นด้วย ,)',s.MailTo)}${inp('w','Webhook URL (ถ้ามี)',s.Webhook)}${inp('n','แจ้งเมื่อกล้องหลุดนานเกินกี่นาที',s.NotifyMin||2,'number')}<button class="on">บันทึก</button><button type="button" id="tn">ส่งข้อความทดสอบ</button></form><p id="sm2" role="status"></p>
+ <p>รหัสผ่านอีเมลเก็บในไฟล์ตั้งค่าบนคอมนี้ ควรใช้บัญชีอีเมลเฉพาะสำหรับระบบนี้ LINE Notify ปิดบริการแล้ว หากต้องการ LINE ให้ใช้ Webhook ผ่านบริการกลาง</p>`;
+ const msg=async(r,id,ok)=>{$(id).textContent=r.ok?ok:tr(await r.text())};
+ $('#f1').onsubmit=async e=>{e.preventDefault();const f=e.target;msg(await post({action:'saveRec',keepDays:+f.d.value,capGB:+f.c.value,recDir:f.dir.value}),'#sm1',tr('บันทึกแล้ว'))};
+ $('#ra').onclick=async()=>msg(await post({action:'recAll',on:true}),'#sm1',tr('บันทึกแล้ว'));$('#rs').onclick=async()=>msg(await post({action:'recAll',on:false}),'#sm1',tr('บันทึกแล้ว'));
+ const f2=$('#f2'),body=()=>({smtpHost:f2.h.value,smtpPort:+f2.pt.value||0,smtpUser:f2.u.value,smtpPass:f2.p.value,mailFrom:f2.fr.value,mailTo:f2.to.value,webhook:f2.w.value,notifyMin:+f2.n.value||2});
+ f2.onsubmit=async e=>{e.preventDefault();msg(await post({action:'saveNotify',...body()}),'#sm2',tr('บันทึกแล้ว'))};
+ $('#tn').onclick=async()=>{const sv=await post({action:'saveNotify',...body()});if(!sv.ok){msg(sv,'#sm2','');return}$('#sm2').textContent=tr('กำลังทดสอบ…');msg(await post({action:'test'}),'#sm2',tr('ส่งข้อความทดสอบแล้ว'))}}
+function users(m){
+ const R={admin:'ผู้ดูแล (ทำได้ทุกอย่าง)',operator:'ผู้ควบคุม (ดูและหมุนกล้อง)',viewer:'ผู้ชม (ดูอย่างเดียว)'};
+ const scope=u=>u.role=='admin'||(!(u.groups||[]).length&&!(u.cams||[]).length)?'เห็นทุกกล้อง':`เห็นเฉพาะ ${(u.groups||[]).length} หมวด ${(u.cams||[]).length} กล้อง`;
+ m.innerHTML=`<h2>ผู้ใช้งาน</h2><form id="f"><input name="n" placeholder="ชื่อผู้ใช้" required><input name="p" type="password" placeholder="รหัสผ่าน (อย่างน้อย 8 ตัว)" required><select name="r">${Object.entries(R).reverse().map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><button class="on">เพิ่มผู้ใช้</button></form>${S.users.map(u=>`<div class="row"><span>${E(u.name)}: ${R[u.role]} <small>${scope(u)}</small></span><span>${u.role=='admin'?'':`<button data-a="${E(u.name)}">สิทธิ์กล้อง</button> `}<button data-u="${E(u.name)}">ลบ</button></span></div>`).join('')}`;
+ $('#f').onsubmit=e=>{e.preventDefault();const f=e.target;act({action:'addUser',name:f.n.value,password:f.p.value,role:f.r.value})};
+ m.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>confirm(tr('ลบผู้ใช้นี้?'))&&act({action:'delUser',name:b.dataset.u}));
+ const acc=document.createElement('div');m.append(acc);
+ m.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const u=S.users.find(x=>x.name==b.dataset.a),gs=[...new Set(S.cameras.map(c=>c.group).filter(Boolean))];
+  acc.innerHTML=`<h3>สิทธิ์กล้องของ ${E(u.name)}</h3><p>เลือกหมวดหรือกล้องที่ผู้ใช้นี้เห็นได้ (ไม่เลือกอะไรเลย = เห็นทุกกล้อง)</p><form id="af" style="display:block;line-height:2"><b>หมวด</b><br>${gs.map(g=>`<label><input type="checkbox" name="g" value="${E(g)}" ${(u.groups||[]).includes(g)?'checked':''}> ${E(g)}</label>`).join('<br>')}<br><b>กล้อง</b><br>${S.cameras.filter(c=>!c.nvr).map(c=>`<label><input type="checkbox" name="c" value="${c.id}" ${(u.cams||[]).includes(c.id)?'checked':''}> ${E(c.name)}</label>`).join('<br>')}<br><button class="on">บันทึกสิทธิ์</button></form>`;
+  const f=$('#af');f.scrollIntoView();f.onsubmit=e=>{e.preventDefault();act({action:'setAccess',name:u.name,groups:[...f.querySelectorAll('[name=g]:checked')].map(x=>x.value),cams:[...f.querySelectorAll('[name=c]:checked')].map(x=>x.value)})}})}
+try{document.body.classList.toggle('light',localStorage.theme=='light')}catch{}
+load();
+</script>
