@@ -40,7 +40,7 @@ camview = เซิร์ฟเวอร์ Go ตัวเดียว (+ go2rt
 - endpoint ใหม่เกี่ยวกับกล้อง → `canSee`; endpoint แก้ข้อมูล → ตรวจบทบาท + Content-Type; การกระทำสำคัญ → `audit()`
 - ห้ามรหัสผ่าน/Safety Code ใน log, audit, ข้อความผิดพลาด, ส่งให้เบราว์เซอร์
 - ข้อความผิดพลาดเป็นภาษาคนที่ผู้ใช้ทั่วไปเข้าใจ
-- ปล่อยรุ่นใหม่: แก้ `const version` (main.go), `CHANGELOG.md`, `installer/README-user.txt`, push tag `vX.Y.Z` (ดู README)
+- ปล่อยรุ่นใหม่: แก้ `const version` (main.go), `CHANGELOG.md`, `installer/README-user.txt`, กด Run workflow (ดู README)
 - ก่อนสร้างไฟล์ใหม่ตรวจชื่อซ้ำ (เคยเขียนทับ `storage.go` มาแล้ว)
 
 ## 7) กับดักที่เคยเจอ

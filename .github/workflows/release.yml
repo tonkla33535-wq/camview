@@ -1,7 +1,9 @@
-# ปล่อยรุ่นใหม่: แก้ const version ใน main.go แล้ว push tag เช่น v1.10.0
+# ปล่อยรุ่นใหม่: แก้ const version ใน main.go แล้วกดปุ่ม Run workflow ในหน้า Actions (หรือ push tag เช่น v1.10.0)
 name: ปล่อยรุ่นใหม่
 on:
   push: { tags: ["v*"] }
+  workflow_dispatch:
+concurrency: release
 permissions: { contents: write }
 jobs:
   release:
@@ -10,16 +12,21 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with: { go-version-file: go.mod, cache: false }
-      - name: เลข tag ต้องตรงกับเวอร์ชันในโค้ด
-        run: test "v$(go run . -version)" = "$GITHUB_REF_NAME"
+      - name: ตรวจเลขเวอร์ชัน
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          T=v$(go run . -version); echo "TAG=$T" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$T" ]; then echo "::error::tag ไม่ตรงกับเวอร์ชันในโค้ด ($T)"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != main ]; then echo "::error::ปล่อยรุ่นได้จาก main เท่านั้น"; exit 1; fi
+          if gh release view "$T" >/dev/null 2>&1; then echo "::error::มีรุ่น $T แล้ว ให้เพิ่มเลข const version ใน main.go ก่อน"; exit 1; fi
       - run: bash scripts/fetch-go2rtc.sh && go test ./...
       - run: bash scripts/build.sh
         env: { UPDATE_REPO: "${{ github.repository }}" }
       - name: สร้าง Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          V=${GITHUB_REF_NAME#v}
+          V=${TAG#v}
           awk -v v="- $V " 'index($0,v)==1{p=1;print;next} p&&/^- [0-9]/{exit} p' CHANGELOG.md > notes.md
           # ขึ้นเป็นฉบับร่างก่อน เผยแพร่เมื่อไฟล์ครบ เครื่องลูกข่ายจึงไม่เห็นรุ่นที่ไฟล์ขาด
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "camview $V" --notes-file notes.md dist/camview-setup.zip dist/camview-linux-amd64.zip dist/SHA256SUMS
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "camview $V" --notes-file notes.md dist/camview-setup.zip dist/camview-linux-amd64.zip dist/SHA256SUMS
+          gh release edit "$TAG" --draft=false --latest
