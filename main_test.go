@@ -343,3 +343,21 @@ func TestRecorderPinAccess(t *testing.T) {
 		t.Fatal("สิทธิ์หมุดผิด")
 	}
 }
+
+func TestQuitAdminOnly(t *testing.T) {
+	fresh(t)
+	db.Users = []User{{Name: "a", Role: "admin"}}
+	w := httptest.NewRecorder()
+	quitH(w, local("POST", "/app/quit", `{}`)) // เครื่องหลักที่ไม่ได้ล็อกอิน
+	r := asAdmin(local("POST", "/app/quit", `{}`))
+	r.Header.Set("Content-Type", "text/plain")
+	w2 := httptest.NewRecorder()
+	quitH(w2, r)
+	upMu.Lock()
+	w3 := httptest.NewRecorder()
+	quitH(w3, asAdmin(local("POST", "/app/quit", `{}`)))
+	upMu.Unlock()
+	if w.Code != 403 || w2.Code != 403 || w3.Code != 409 {
+		t.Fatal(w.Code, w2.Code, w3.Code)
+	}
+}

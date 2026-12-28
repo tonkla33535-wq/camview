@@ -486,7 +486,7 @@ func routes() http.Handler {
 		"/app/settings": settingsH, "/app/outages": outagesH, "/app/probe": probe, "/app/presets": presetsH, "/app/hd": hdH,
 		"/app/planupload": planUpload, "/plan/": planImage, "/app/audit": auditList, "/app/backups": backups, "/app/export": export,
 		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll,
-		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH,
+		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH,
 	} { mux.HandleFunc(p, h) }
 	return mux
 }
@@ -498,6 +498,17 @@ var (
 
 // stopAll ปิดเว็บ การบันทึก และตัวส่งภาพให้เรียบร้อย (ไฟล์วิดีโอไม่ค้าง)
 func stopAll() { stopOnce.Do(func() { srv.Close(); stopRecords(); stopEngine() }) }
+
+// quitH ปิดโปรแกรมทั้งหมดจากหน้าเว็บ (การปิดหน้าต่างปิดแค่หน้าจอ โปรแกรมยังบันทึกอยู่เบื้องหลัง)
+func quitH(w http.ResponseWriter, r *http.Request) {
+	u := current(r)
+	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || u == nil || u.Role != "admin" { http.Error(w, "เฉพาะผู้ดูแล", 403); return }
+	if !upMu.TryLock() { http.Error(w, "กำลังอัปเดตอยู่", 409); return } // ไม่ปลดล็อก: ห้ามเริ่มอัปเดตขณะกำลังปิด
+	audit(r, u, "quit", "")
+	log.Println("ปิดโปรแกรมจากหน้าตั้งค่า")
+	reply(w, true)
+	go func() { time.Sleep(500 * time.Millisecond); stopAll(); os.Exit(0) }() // ให้หน้าเว็บได้รับคำตอบก่อน
+}
 
 func main() {
 	arg := func(a string) bool { return slices.Contains(os.Args[1:], a) }

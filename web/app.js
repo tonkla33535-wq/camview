@@ -51,8 +51,11 @@ addEventListener('state',e=>{const o=e.detail,n=app.S;
  if(!o||!n.me||o.me!=n.me||o.role!=n.role){if(o?.role=='admin'&&n.role!='admin')toast(T('ออกจากโหมดผู้ดูแลแล้ว เพราะไม่ได้ใช้งาน 30 นาที','Left administrator mode after 30 minutes without activity.'));return draw()}
  nav();alerts();if(hooks?.refresh?.(n,o))draw()});
 addEventListener('redraw',draw);addEventListener('hashchange',()=>{scrollTo(0,0);if(app.S)draw()});
+// closed: ปิดโปรแกรมแล้ว รอเผื่อเปิดใหม่ แล้วโหลดหน้าให้เอง
+export function closed(){hooks?.leave?.();hooks=null;app.S=null;root.innerHTML=`<main class="auth"><h1>${T('ปิดโปรแกรมแล้ว','camview is closed')}</h1><p style="margin-top:10px">${T('ปิดหน้าต่างนี้ได้เลย เมื่อต้องการใช้อีก ให้เปิดไอคอน camview ที่คอมเครื่องหลัก','You can close this window. To use it again, open camview on the main computer.')}</p></main>`;
+ setTimeout(()=>setInterval(async()=>{if((await fetch('/app/state').catch(()=>0)).ok)location.reload()},3000),3000)}
 async function poll(){const r=await fetch('/app/state').catch(()=>0);const was=offline;offline=!(r&&r.ok);
- if(offline)return alerts();const n=await r.json();if(app.S&&n.version!=app.S.version)return location.reload();
+ if(offline)return alerts();const n=await r.json();if(!app.S)return;if(n.version!=app.S.version)return location.reload();
  if(!app.S.me&&!n.me)return;if(was)alerts();setState(n)}
 setInterval(async()=>{if(polling||!app.S)return;polling=true;try{await poll()}finally{polling=false}},10000);
 (async()=>{for(;;){try{app.S=await api('state',undefined,{quiet:1});break}catch{root.innerHTML=`<main class="auth"><p class="spin">${T('กำลังเชื่อมต่อโปรแกรม…','Connecting to the program…')}</p></main>`;await new Promise(r=>setTimeout(r,2000))}}draw()})();
