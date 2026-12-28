@@ -11,7 +11,7 @@ import (
 var web embed.FS
 
 type User struct{ Name, Role, Salt, Hash string; Groups, Cams []string }
-type Camera struct{ ID, Name, Group, URL, Onvif, User, Pass string; Rec bool; NVR string; Ch int; CardGB float64; HD string; NoPTZ bool }
+type Camera struct{ ID, Name, Group, URL, Onvif, User, Pass string; Rec bool; NVR string; Ch int; CardGB float64; HD string; NoPTZ, Motion bool; MAC string }
 type sess struct{ name string; exp time.Time }
 
 var (
@@ -37,6 +37,9 @@ func here(r *http.Request) bool {
 	return isLocal(r) && (h == "localhost" || h == "127.0.0.1" || h == "::1")
 }
 
+// cookieName แยกชื่อระหว่าง http กับ https เพราะเบราว์เซอร์ไม่ยอมให้ http เขียนทับคุกกี้ที่ https ตั้งไว้
+func cookieName(r *http.Request) string { if r.TLS != nil { return "ss" }; return "s" }
+
 // current: เครื่องนี้ดูและคุมได้โดยไม่ล็อกอิน ส่วนสิทธิ์ admin ใช้ได้เฉพาะเครื่องนี้
 func current(r *http.Request) *User {
 	u := session(r)
@@ -56,7 +59,7 @@ func strong(pw, role string) bool {
 }
 
 func session(r *http.Request) *User {
-	c, err := r.Cookie("s")
+	c, err := r.Cookie(cookieName(r))
 	if err != nil { return nil }
 	mu.Lock(); defer mu.Unlock()
 	s, ok := sessions[c.Value]
@@ -99,7 +102,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{"setup": len(db.Users) == 0, "local": here(r), "version": version}
 		if u != nil {
 			cams := []map[string]any{}
-			for _, c := range db.Cameras { if !canSee(u, c) { continue }; cams = append(cams, map[string]any{"id": c.ID, "name": c.Name, "group": c.Group, "ptz": c.Onvif != "" && !c.NoPTZ, "onvifSet": c.Onvif != "", "online": !down[c.ID], "nvr": c.NVR, "hd": c.HD != "", "last": lastTime(c.ID), "rec": c.Rec})
+			for _, c := range db.Cameras { if !canSee(u, c) { continue }; cams = append(cams, map[string]any{"id": c.ID, "name": c.Name, "group": c.Group, "ptz": c.Onvif != "" && !c.NoPTZ, "onvifSet": c.Onvif != "", "online": !down[c.ID], "nvr": c.NVR, "hd": c.HD != "", "last": lastTime(c.ID), "rec": c.Rec, "motion": c.Motion})
 				if u.Role == "admin" {
 					m := cams[len(cams)-1]
 					m["onvif"], m["user"] = c.Onvif, c.User
@@ -122,7 +125,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			if here(r) {
 				urls := []string{}
 				as, _ := net.InterfaceAddrs()
-				for _, a := range as { if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() { urls = append(urls, "http://"+n.IP.String()+":8080") } }
+				for _, a := range as { if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() { urls = append(urls, map[bool]string{true: "https://", false: "http://"}[httpsOnly.Load()]+n.IP.String()+":8080") } }
 				out["urls"] = urls
 			}
 			if u.Role == "admin" {
@@ -161,15 +164,15 @@ func api(w http.ResponseWriter, r *http.Request) {
 		delete(fails, ip); audit(r, x, "login", "")
 		t := rnd(32)
 		sessions[t] = sess{x.Name, time.Now().Add(map[bool]time.Duration{true: 30 * time.Minute, false: 12 * time.Hour}[x.Role == "admin"])}
-		http.SetCookie(w, &http.Cookie{Name: "s", Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: cookieName(r), Value: t, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		reply(w, true)
 		return
 	}
 	if u == nil || r.Method != "POST" && p != "discover" && p != "records" { http.Error(w, "กรุณาเข้าสู่ระบบ", 401); return }
 	if p == "logout" {
-		if c, err := r.Cookie("s"); err == nil { mu.Lock(); delete(sessions, c.Value); mu.Unlock() }
+		if c, err := r.Cookie(cookieName(r)); err == nil { mu.Lock(); delete(sessions, c.Value); mu.Unlock() }
 		audit(r, u, "logout", "")
-		http.SetCookie(w, &http.Cookie{Name: "s", Path: "/", MaxAge: -1})
+		http.SetCookie(w, &http.Cookie{Name: cookieName(r), Path: "/", MaxAge: -1})
 		reply(w, true); return
 	}
 	if p == "ptz" {
@@ -196,8 +199,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 		if regexp.MustCompile(`^c[0-9a-f]+$`).MatchString(id) && canSee(u, camByID(id)) {
 			es, _ := os.ReadDir(filepath.Join(recRoot(), id))
 			if r.URL.Query().Get("detail") == "1" {
-				l := []clip{}
-				for _, e := range es { if i, err := e.Info(); err == nil && clipRx.MatchString(e.Name()) { l = append(l, clip{e.Name(), i.Size(), i.ModTime().Unix()}) } }
+				l, mv := []clip{}, readMotion(id)
+				for _, e := range es { if i, err := e.Info(); err == nil && clipRx.MatchString(e.Name()) { l = append(l, clip{e.Name(), i.Size(), i.ModTime().Unix(), mv[e.Name()][1]}) } }
 				reply(w, l); return
 			}
 			for _, e := range es { out = append(out, e.Name()) }
@@ -253,7 +256,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "fbDel":
 		db.Feedback = slices.DeleteFunc(db.Feedback, func(f Feedback) bool { return f.ID == q.ID }); save()
 	case "setRec":
-		for i := range db.Cameras { if db.Cameras[i].ID == q.ID { db.Cameras[i].Rec = q.Dir == "on"; save() } }
+		for i := range db.Cameras { if db.Cameras[i].ID == q.ID { db.Cameras[i].Rec = q.Dir != "off"; if q.Dir == "motion" || q.Dir == "always" { db.Cameras[i].Motion = q.Dir == "motion" }; save() } }
 	case "delCamera":
 		for i, c := range db.Cameras { if c.ID == q.ID { db.Cameras = append(db.Cameras[:i], db.Cameras[i+1:]...); forget(c); save(); startEngine(); break } }
 	case "addUser":
@@ -332,13 +335,15 @@ func skew(addr string) time.Duration {
 	return time.Until(time.Date(n("Year"), time.Month(n("Month")), n("Day"), n("Hour"), n("Minute"), n("Second"), 0, time.UTC))
 }
 
-func soap(c Camera, addr, body string) (string, error) {
+func soap(c Camera, addr, body string) (string, error) { return soapWith(c, addr, body, "", 5*time.Second) }
+
+func soapWith(c Camera, addr, body, header string, wait time.Duration) (string, error) {
 	nonce := []byte(rnd(16)); at := time.Now().Add(skewOf(addr)).UTC().Format(time.RFC3339)
 	h := sha1.Sum([]byte(string(nonce) + at + c.Pass))
 	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(c.User)
 	b64 := base64.StdEncoding.EncodeToString
-	msg := fmt.Sprintf(`<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Header><Security xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><UsernameToken><Username>%s</Username><Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">%s</Password><Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">%s</Nonce><Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">%s</Created></UsernameToken></Security></s:Header><s:Body>%s</s:Body></s:Envelope>`, esc, b64(h[:]), b64(nonce), at, body)
-	res, err := (&http.Client{Timeout: 5 * time.Second}).Post(addr, "application/soap+xml", strings.NewReader(msg))
+	msg := fmt.Sprintf(`<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Header><Security xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><UsernameToken><Username>%s</Username><Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">%s</Password><Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">%s</Nonce><Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">%s</Created></UsernameToken></Security>%s</s:Header><s:Body>%s</s:Body></s:Envelope>`, esc, b64(h[:]), b64(nonce), at, header, body)
+	res, err := (&http.Client{Timeout: wait}).Post(addr, "application/soap+xml", strings.NewReader(msg))
 	if err != nil { return "", err }
 	defer res.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -426,7 +431,7 @@ func resetAdmin() {
 }
 
 // version: 1.0 = เพิ่มกล้องและหมุนกล้องได้ รุ่นถัดไปนับตามชุดฟีเจอร์ (ดูประวัติใน README)
-const version = "2.2.0"
+const version = "2.3.0"
 
 // logTo เก็บบันทึกการทำงานใน camview.log (รุ่นติดตั้งไม่มีหน้าต่างให้ดู) เกิน 2 MB ขึ้นไฟล์ใหม่ตอนเปิดโปรแกรม
 func logTo() {
@@ -446,6 +451,7 @@ func server(h http.Handler) *http.Server {
 			if e != nil { log.Printf("คำขอ %s ผิดพลาด: %v", r.URL.Path, e); http.Error(w, "เกิดข้อผิดพลาดในโปรแกรม ลองใหม่อีกครั้ง", 500) }
 		}()
 		w.Header().Set("X-Frame-Options", "DENY"); w.Header().Set("X-Content-Type-Options", "nosniff"); w.Header().Set("Referrer-Policy", "no-referrer")
+		if secureOnly(w, r) { return }
 		h.ServeHTTP(w, r)
 	})}
 }
@@ -489,7 +495,7 @@ func routes() http.Handler {
 		"/app/settings": settingsH, "/app/outages": outagesH, "/app/probe": probe, "/app/presets": presetsH, "/app/hd": hdH,
 		"/app/planupload": planUpload, "/plan/": planImage, "/app/audit": auditList, "/app/backups": backups, "/app/export": export,
 		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll,
-		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH, "/app/nvr": nvrH, "/app/nvrplay": nvrPlayH,
+		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH, "/app/nvr": nvrH, "/app/motion": motionH, "/app/clip": clipH, "/app/boot": bootH, "/app/ca.crt": caFile, "/app/nvrplay": nvrPlayH,
 	} { mux.HandleFunc(p, h) }
 	return mux
 }
@@ -516,6 +522,7 @@ func quitH(w http.ResponseWriter, r *http.Request) {
 func main() {
 	arg := func(a string) bool { return slices.Contains(os.Args[1:], a) }
 	if arg("-version") { fmt.Println(version); return }
+	for _, a := range os.Args[1:] { if s, ok := strings.CutPrefix(a, "-boot-on="); ok { os.Exit(bootCommand(s)) } }
 	bg := arg("-background") // เปิดอัตโนมัติตอนเปิดเครื่อง: ไม่เด้งหน้าต่าง
 	exe, _ := os.Executable(); dir = filepath.Dir(exe)
 	if d := os.Getenv("CAMVIEW_DIR"); d != "" { dir = d } // สำหรับพัฒนา: ใช้โฟลเดอร์ข้อมูลที่กำหนดแทนโฟลเดอร์ของ exe
@@ -549,6 +556,6 @@ func main() {
 		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() { log.Println("จากมือถือ (Wi-Fi เดียวกัน): http://" + n.IP.String() + ":8080") }
 	}
 	if runtime.GOOS == "windows" && !bg { openUI() }
-	if err := srv.Serve(ln); err != http.ErrServerClosed { fatal("เซิร์ฟเวอร์หยุดทำงาน: ", err) }
+	if err := srv.Serve(bothOn(ln)); err != http.ErrServerClosed { fatal("เซิร์ฟเวอร์หยุดทำงาน: ", err) }
 	select {} // stopAll กำลังปิดหรืออัปเดตอยู่ ผู้เรียกเป็นคนจบโปรแกรม
 }

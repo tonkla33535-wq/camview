@@ -1,5 +1,19 @@
 // คำแปลข้อความที่เซิร์ฟเวอร์ส่งมา (ไทย → อังกฤษ) ข้อความในหน้าเว็บเขียนสองภาษาคู่กันด้วย T() ใน core.js
 const EN={
+"เวลาจบต้องอยู่หลังเวลาเริ่ม":"The end time must be after the start time",
+"กำลังตัดคลิปอื่นอยู่ รอให้เสร็จก่อน":"Another clip is being saved. Wait for it to finish.",
+"ไม่พบไฟล์นี้แล้ว ให้ตัดใหม่":"This file is gone. Save the clip again.",
+"ไฟล์ยังไม่เสร็จ":"The file is not ready yet",
+"ไม่มีวิดีโอในช่วงที่เลือก":"There is no video in the chosen time",
+"ยกเลิกแล้ว":"Cancelled",
+"ตัดคลิปไม่สำเร็จ":"Could not save the clip",
+"สร้างไฟล์ไม่ได้ (ดิสก์เต็มหรือไม่มีสิทธิ์เขียน)":"Could not create the file (disk full or not writable)",
+"กล้องเปลี่ยนความละเอียดระหว่างช่วงนี้":"The camera changed resolution during this time",
+"กล้องเปลี่ยนความละเอียดระหว่างช่วงนี้ ไฟล์จึงมีถึงแค่ก่อนเปลี่ยน":"The camera changed resolution during this time, so the file stops there",
+"รูปแบบวิดีโอไม่ถูกต้อง":"The video format is not valid",
+"ใช้ได้เฉพาะบน Windows":"Only available on Windows",
+"ยังไม่ได้เปิดใช้ ต้องกด Yes ในหน้าต่างขออนุญาตของ Windows ที่หน้าจอคอมเครื่องนี้":"Not turned on. Press Yes in the Windows permission prompt on this computer's screen.",
+"ปิดไม่สำเร็จ ลองลบงานชื่อ camview ใน Task Scheduler ของ Windows":"Could not turn it off. Delete the task named camview in Windows Task Scheduler.",
 "ชื่อผู้ใช้หรือรหัสผ่านของเครื่องบันทึกไม่ถูกต้อง":"The recorder username or password is wrong",
 "เครื่องบันทึกไม่ส่งรายการวิดีโอให้โปรแกรมอื่น":"The recorder does not share its list of recordings",
 "ติดต่อเครื่องบันทึกไม่ได้":"Cannot reach the recorder",
@@ -150,6 +164,7 @@ const EN={
 "อีเมล: หมดเวลา":"Email: timed out"};
 // SUB แทนที่เป็นท่อน ใช้กับข้อความที่มีตัวเลขหรือชื่อปนอยู่
 const SUB=[
+["ช่วงที่เลือกไม่มีวิดีโออยู่ ","The chosen time has no video for "],[" วินาที ไฟล์ข้ามช่วงนั้นไป"," seconds. The file skips that part."],["ตัดได้ครั้งละไม่เกิน ","The longest clip is "],[" นาที"," minutes"],
 ["เครื่องบันทึกไม่เปิดวิดีโอช่วงนี้ให้","The recorder would not open this part of the recording"],
 ["กล้องรุ่นนี้ไม่เปิดคำสั่งอ่านขนาดการ์ดให้โปรแกรมอื่น (ดูในแอป Imou Life แทน)","This camera model does not expose card size to other programs (check the Imou Life app instead)"],
 ["กล้องตอบแต่ไม่ส่งข้อมูลการ์ด (ตรวจว่าใส่การ์ดและฟอร์แมตแล้ว)","The camera replied but sent no card data (check the card is inserted and formatted)"],

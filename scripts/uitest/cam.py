@@ -13,11 +13,15 @@ class H(http.server.BaseHTTPRequestHandler):
     else:
       d=base64.b64encode(hashlib.sha1(base64.b64decode(g('<Nonce'))+g('<Created').encode()+b'Safe1234').digest()).decode()
       if d!=g('<Password'): bad+=1;c=400;r='<Fault><Value>ter:NotAuthorized</Value></Fault>'
-      elif op=='GetCapabilities': r='<Media><XAddr>http://9.9.9.9/onvif/media</XAddr></Media><PTZ><XAddr>http://9.9.9.9/onvif/ptz</XAddr></PTZ>'
+      elif op=='GetCapabilities': r='<Events><XAddr>http://9.9.9.9/onvif/ev</XAddr></Events><Media><XAddr>http://9.9.9.9/onvif/media</XAddr></Media><PTZ><XAddr>http://9.9.9.9/onvif/ptz</XAddr></PTZ>'
       elif op=='GetProfiles': r=''.join(f'<Profiles token="{t}"><Name>{t}</Name><VideoEncoderConfiguration><Encoding>H264</Encoding><Resolution><Width>{w}</Width><Height>{h}</Height></Resolution><BitrateLimit>{k}</BitrateLimit></VideoEncoderConfiguration></Profiles>' for t,w,h,k in[('main',1280,720,2048),('sub',640,360,512)])
       elif op=='GetStreamUri': r='<Uri>rtsp://9.9.9.9:554/'+g('<ProfileToken')+'</Uri>'
       elif op=='GetDeviceInformation': r='<Manufacturer>Imou</Manufacturer><Model>A22</Model><FirmwareVersion>2.8</FirmwareVersion><SerialNumber>S1</SerialNumber>'
       elif op=='GetPresets': r=''.join(f'<Preset token="{i+1}"><Name>{n}</Name></Preset>' for i,n in enumerate(pre))
+      elif op=='CreatePullPointSubscription': r='<SubscriptionReference><Address>http://9.9.9.9/onvif/sub?id=7</Address></SubscriptionReference>'
+      elif op=='PullMessages':
+        import time;time.sleep(1);cmds.append('Pull') if 'Pull' not in cmds and s.path=='/onvif/sub?id=7' else 0
+        r='<NotificationMessage><Topic>tns1:RuleEngine/CellMotionDetector/Motion</Topic><Message><Data><SimpleItem Name="IsMotion" Value="true"/></Data></Message></NotificationMessage>'
       elif op=='SetPreset': pre.append(g('<PresetName'));r=''
       else: r='ContinuousZoomVelocitySpace' if op=='GetNodes' else ''
       if op in('ContinuousMove','Stop','GotoPreset','SetPreset','RemovePreset','SystemReboot'):cmds.append(op)

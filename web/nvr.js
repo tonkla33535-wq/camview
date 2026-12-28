@@ -1,6 +1,7 @@
 // ดูย้อนหลังจากเครื่องบันทึก (DVR/NVR): แถบเวลา 24 ชั่วโมง กดตรงไหนเล่นตรงนั้น
 // เวลาทั้งหมดเป็นวินาทีของวันตามนาฬิกาเครื่องบันทึก
 import {T,E,$,$$,icon,go,api,player,msg} from '/core.js';
+import {clipBox} from '/clip.js';
 const p2=n=>String(n).padStart(2,'0'),hms=s=>[s/3600,s/60%60,s%60].map(x=>p2(Math.floor(x))).join(':');
 const ymd=d=>d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate()),iso=s=>`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`;
 
@@ -42,7 +43,8 @@ export function nvrPlay(o,c,day){
   <div class="tools mid"><span class="now" id="t"></span><button id="pp" class="key" style="min-width:104px"></button>${[[-60,T('ถอย 1 นาที','Back 1 min')],[-10,T('ถอย 10 วิ','Back 10 s')],[10,T('ไป 10 วิ','Forward 10 s')],[60,T('ไป 1 นาที','Forward 1 min')]].map(([n,l])=>`<button data-j="${n}">${l}</button>`).join('')}<label class="c" style="padding:0"><input type="checkbox" id="so">${T('เสียง','Sound')}</label></div>
   <div><div class="tl">${segs.map(g=>`<i style="left:${g[0]/864}%;width:${(g[1]-g[0])/864}%"></i>`).join('')}<u></u><input type="range" min="0" max="86399" step="1" aria-label="${T('เวลาของวัน','Time of day')}"></div><div class="tlh">${[0,6,12,18,24].map(h=>`<span>${p2(h)}:00</span>`).join('')}</div></div>
   <div><b>${T('ชั่วโมง','Hour')}</b><div class="hours" style="margin-bottom:0">${[...Array(24)].map((_,h)=>`<button data-h="${h}" ${has(h)?'':'disabled'}>${p2(h)}</button>`).join('')}</div></div>
-  <form class="tools mid" id="jf" style="max-width:none"><label>${T('ไปที่เวลา','Go to time')} <input name="t" type="time" step="1" required></label><button>${T('เล่นจากเวลานี้','Play from here')}</button></form>`;
+  <form class="tools mid" id="jf" style="max-width:none"><label>${T('ไปที่เวลา','Go to time')} <input name="t" type="time" step="1" required></label><button>${T('เล่นจากเวลานี้','Play from here')}</button></form><div id="cut"></div>`;
+  clipBox($('#cut',o),{id:c.id,day,src:'nvr',at:()=>pos});
   const seek=s=>{tries=0;open(s)};
   $('#pp',o).onclick=()=>{if(el||job){stop();wait(T('หยุดอยู่ กดเล่นเพื่อดูต่อ','Stopped. Press Play to continue.'));paint()}else seek(pos)};
   $$('[data-j]',o).forEach(b=>b.onclick=()=>{const n=+b.dataset.j;let s=Math.max(0,pos+n);if(n<0&&!segs.some(g=>g[0]<=s&&g[1]>s)){const g=segs.filter(g=>g[1]<=s).at(-1);if(g)s=Math.max(g[0],g[1]+n)}seek(s)});

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"context"; "io"; "log"; "net"; "net/http"; "net/url"; "os"; "path/filepath"; "runtime/debug"; "slices"; "strings"; "sync"; "sync/atomic"; "time"
+	"context"; "log"; "net"; "net/http"; "net/url"; "os"; "path/filepath"; "runtime/debug"; "slices"; "strings"; "sync"; "sync/atomic"; "time"
 )
 
 var down = map[string]bool{}
@@ -31,6 +31,9 @@ func watch() {
 	every("last", 10*time.Second, time.Minute, keepAll)
 	every("backup", 6*time.Second, time.Hour, func() { dailyBackup(false) })
 	every("notify", 18*time.Second, 20*time.Second, notifyDue)
+	every("events", 8*time.Second, 10*time.Second, watchEvents)
+	every("moved", 40*time.Second, time.Minute, followMoved)
+	every("clips", 0, 10*time.Minute, purgeClips)
 	every("purge", time.Minute, 10*time.Minute, purge)
 }
 
@@ -57,7 +60,7 @@ func scheduleRec() {
 	for _, c := range db.Cameras {
 		want[c.ID] = c.Rec
 		if c.Rec && recording[c.ID] == nil && !full && !stopping.Load() && engineReady.Load() && live[c.ID] != "" { // รอให้ตัวส่งภาพรู้จักกล้องก่อน ไม่งั้นครั้งแรกพลาดแล้วต้องรอลองใหม่
-			ctx, stop := context.WithTimeout(context.Background(), 5*time.Minute)
+			ctx, stop := context.WithTimeout(context.Background(), time.Hour) // ต่อใหม่ทุกชั่วโมง เผื่อกล้องเปลี่ยนความละเอียด
 			recording[c.ID] = stop
 			go record(ctx, c.ID)
 		}
@@ -113,6 +116,7 @@ func pinged(l []Camera, ok bool) {
 // forget ล้างสถานะของกล้องที่ถูกลบ (เรียกขณะถือ mu)
 func forget(c Camera) {
 	delete(down, c.ID); delete(missed, c.ID); delete(recFails, c.ID)
+	go forgetMotion(c.ID)
 	for i := range db.Outages { if o := &db.Outages[i]; o.Cam == c.ID && o.To == "" { o.To = time.Now().Format(time.RFC3339) } }
 }
 
@@ -133,28 +137,59 @@ func record(ctx context.Context, id string) {
 	})
 }
 
+// clipLen: โหมดเคลื่อนไหวใช้คลิปสั้น จะได้ทิ้งเฉพาะช่วงที่นิ่งจริง
+func clipLen(c Camera) time.Duration { if c.Motion { return time.Minute }; return 5 * time.Minute }
+
+// recordFile บันทึกต่อเนื่องจากสายเดียว แบ่งไฟล์ตรงภาพเต็มโดยไม่มีช่วงขาด คืน true ถ้าได้วิดีโอ
 func recordFile(ctx context.Context, id string) bool {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stall := time.AfterFunc(30*time.Second, cancel) // ภาพหยุดมาแต่สายไม่ปิด
+	defer stall.Stop()
 	r, _ := http.NewRequestWithContext(ctx, "GET", engineAPI+"/stream.mp4?src="+id, nil)
 	res, err := http.DefaultClient.Do(r)
 	if err != nil { return false }
 	defer res.Body.Close()
 	if res.StatusCode != 200 { return false }
+	m, err := newMP4(res.Body)
+	if err != nil { return false }
 	d := filepath.Join(recRoot(), id)
 	os.MkdirAll(d, 0700)
-	name := filepath.Join(d, time.Now().Format("20060102-150405")+".mp4")
-	f, err := os.Create(name)
-	if err != nil { log.Println("สร้างไฟล์บันทึกไม่ได้:", err); return false }
-	w := &errWriter{w: f}
-	n, _ := io.Copy(w, res.Body)
-	f.Close()
-	if n == 0 { os.Remove(name) }
-	if w.err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", w.err) }
-	return n > 0 && w.err == nil
+	var f *os.File
+	var began time.Time
+	base, got := map[uint32]uint64{}, false
+	done := func() bool {
+		if f == nil { return true }
+		err := f.Close()
+		name := f.Name(); f = nil
+		if err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
+		got = true
+		only := camByID(id).Motion
+		guard("motion", func() { clipDone(id, name, only) })
+		return true
+	}
+	defer done()
+	for {
+		x, err := m.next()
+		if err != nil {
+			if err == errMP4 { log.Println("อ่านวิดีโอจากตัวส่งภาพไม่ได้") }
+			return done() && got
+		}
+		stall.Reset(30 * time.Second)
+		if t := m.tracks[x.track]; t.video && x.key && (f == nil || time.Since(began) >= clipLen(camByID(id))) {
+			if !done() { return false }
+			if low, _ := diskFree(recRoot()); low > 0 && low < 1<<30 { return got } // ดิสก์ใกล้เต็ม: scheduleRec จะเริ่มใหม่เมื่อมีที่
+			began = time.Now()
+			if f, err = os.OpenFile(filepath.Join(d, began.Format("20060102-150405")+".mp4"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600); err != nil { f = nil; log.Println("สร้างไฟล์บันทึกไม่ได้:", err); return false }
+			if _, err := f.Write(m.init); err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
+			at := sec(m.tracks, x)
+			for i, t := range m.tracks { base[i] = uint64(at * float64(t.scale)) }
+		}
+		if f == nil { continue }
+		x.shift(base[x.track])
+		if _, err := f.Write(x.bytes()); err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
+	}
 }
-
-type errWriter struct { w io.Writer; err error }
-
-func (e *errWriter) Write(b []byte) (n int, err error) { n, err = e.w.Write(b); if err != nil { e.err = err }; return }
 
 // clean ลบไฟล์เก่าเกินจำนวนวันหรือเกินขนาดรวมที่ตั้งไว้ (ไม่แตะไฟล์ที่เพิ่งเขียน เพราะอาจกำลังบันทึกอยู่)
 func clean() {

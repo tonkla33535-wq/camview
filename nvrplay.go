@@ -43,6 +43,7 @@ const (
 	errNvrPw   = "ชื่อผู้ใช้หรือรหัสผ่านของเครื่องบันทึกไม่ถูกต้อง"
 	errNvrList = "เครื่องบันทึกไม่ส่งรายการวิดีโอให้โปรแกรมอื่น"
 	errNvrNo   = "เครื่องบันทึกไม่เปิดวิดีโอช่วงนี้ให้"
+	errNvrBusy = "มีคนดูย้อนหลังจากเครื่องบันทึกหลายคนแล้ว รอสักครู่แล้วลองใหม่"
 	errNvrNet  = "ติดต่อเครื่องบันทึกไม่ได้"
 )
 
@@ -282,7 +283,7 @@ func nvrPlayH(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	if len(playbacks) >= maxPlaybacks {
 		mu.Unlock()
-		http.Error(w, "มีคนดูย้อนหลังจากเครื่องบันทึกหลายคนแล้ว รอสักครู่แล้วลองใหม่", 429)
+		http.Error(w, errNvrBusy, 429)
 		return
 	}
 	playbacks[id] = playback{url: src + "#backchannel=0", cam: c.ID, user: u.Name}

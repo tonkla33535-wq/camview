@@ -1,6 +1,6 @@
 name: ตรวจโค้ด
 on:
-  push: { branches: [main] }
+  push: { branches: [main, "v2-*"] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -28,3 +28,6 @@ jobs:
         run: bash scripts/update-test.sh good
       - name: อัปเดตอัตโนมัติ (รุ่นใหม่พัง ต้องคืนรุ่นเดิม)
         run: bash scripts/update-test.sh bad
+      - name: เปิดก่อนล็อกอิน Windows และอัปเดตผ่านงานนั้น
+        if: runner.os == 'Windows'
+        run: bash scripts/update-test.sh boot

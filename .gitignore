@@ -6,3 +6,4 @@ bin/go2rtc*
 data.json*
 go2rtc.yaml
 *.log
+ca.pem

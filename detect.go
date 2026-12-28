@@ -218,6 +218,7 @@ type clip struct {
 	Name string `json:"n"`
 	Size int64  `json:"s"`
 	End  int64  `json:"e"` // เวลาแก้ไขไฟล์ล่าสุด = เวลาจบคลิป
+	Move int    `json:"m"` // จำนวนวินาทีที่มีการเคลื่อนไหว
 }
 
 var clipRx = regexp.MustCompile(`^\d{8}-\d{6}\.mp4$`)

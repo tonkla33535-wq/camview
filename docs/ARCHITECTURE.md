@@ -27,6 +27,12 @@
 | probe.go | ทดสอบ RTSP DESCRIBE (Digest/Basic) ก่อนเพิ่มกล้อง |
 | recorder.go | DVR/NVR: เพิ่มเครื่องบันทึกแล้วสร้างกล้องรายช่อง |
 | nvrplay.go | ย้อนหลังจากเครื่องบันทึก: รายการจาก ISAPI (Hikvision) / mediaFileFind.cgi (Dahua) และสตรีมชั่วคราว `p…` ใน go2rtc ใช้ได้ครั้งเดียว |
+| fmp4.go | อ่าน fMP4 จาก go2rtc และเขียน MP4 ปกติ (ไม่แปลงภาพ) |
+| motion.go / events.go | การเคลื่อนไหว: ขนาดภาพต่อวินาที + ONVIF PullPoint · `clipDone` ลบเฉพาะคลิปที่แน่ใจว่านิ่ง ผลอยู่ที่ `motion/<id>.txt` |
+| clip.go | ตัดคลิป `/app/clip` (งานเบื้องหลัง ไฟล์ใน `clips/` อยู่ 1 ชม.) |
+| rehost.go | จำ MAC แล้วหา IP ใหม่ของกล้องที่หาย ลองรหัสครั้งเดียว |
+| boot*.go | งาน Task Scheduler เปิดก่อนล็อกอิน (บัญชีผู้ใช้เดิม ไม่ใช่ SYSTEM) |
+| tls.go | HTTPS พอร์ตเดียวกับ HTTP, ใบหลัก `ca.pem` จำกัดเฉพาะ IP ภายใน |
 | plans.go | แผนผังอาคาร + หมุดกล้องและเครื่องบันทึก (`Pin.Cam` เป็น id ของอย่างใดอย่างหนึ่ง) |
 | settings.go | ตั้งค่า (เก็บวิดีโอ, SMTP, Webhook), ประวัติกล้องหลุด, แจ้งเตือน |
 | rec.go | งานเบื้องหลัง `every()` (ping, บันทึก, ลบไฟล์เก่า) |

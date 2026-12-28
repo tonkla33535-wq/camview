@@ -6,7 +6,8 @@ if [ -z "$IN" ]; then
  export OUT=${OUT:-$(mktemp -d)} IN=1; mkdir -p "$OUT/cam"; mkdir "$OUT/run" # OUT ต้องเป็นโฟลเดอร์ใหม่ทุกครั้ง
  (cd "$H/../.." && go build -race -ldflags "-X main.updateRepo=o/r -X main.updateAPI=http://127.0.0.1:9999" -o "$OUT/run/camview" . && cp bin/go2rtc "$OUT/run/")
  [ -f "$OUT/cam.mp4" ] || ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=15 -t 20 -c:v libx264 -preset ultrafast -tune zerolatency -g 15 -pix_fmt yuv420p "$OUT/cam.mp4"
- echo "ผลอยู่ที่ $OUT"; exec timeout 200 unshare -n -p -f --mount-proc bash "$H/run.sh"
+ ffmpeg -v error -i "$OUT/cam.mp4" -c copy -movflags +frag_every_frame+empty_moov+default_base_moof "$OUT/frag.mp4" # แบบเดียวกับไฟล์ที่โปรแกรมบันทึก
+ echo "ผลอยู่ที่ $OUT"; exec timeout 260 unshare -n -p -f --mount-proc bash "$H/run.sh"
 fi
 unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; set +e; cd "$OUT"; python3 -I "$H/lo.py"
 F="exec:ffmpeg -v error -re -stream_loop -1 -i $OUT/cam.mp4 -c copy -rtsp_transport tcp -f rtsp {output}"

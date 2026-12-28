@@ -55,6 +55,10 @@ func storage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		c.PerDay = perDay(clips)
+		if len(clips) > 0 && camByID(c.ID).Motion { // เก็บเฉพาะตอนเคลื่อนไหว: ใช้พื้นที่จริงต่อเวลาจริง
+			c.PerDay = 0
+			if d := time.Since(clips[0].ModTime()).Hours() / 24; d >= 1 { c.PerDay = int64(float64(c.Bytes) / d) }
+		}
 		if c.Files > 0 { res = append(res, c) }
 	}
 	free, total := diskFree(recRoot())

@@ -13,6 +13,8 @@ type Settings struct {
 	SMTPUser, SMTPPass, MailFrom, MailTo, Webhook                         string
 	NotifyMin                                                             int
 	UpdateOff                                                             bool // ปิดอัปเดตอัตโนมัติ
+	HTTPSOnly                                                             bool // เครื่องอื่นต้องใช้ https
+	MotionSens                                                            int  // -1 ต่ำ 0 ปกติ 1 สูง
 }
 
 // Outage คือช่วงเวลาที่กล้อง (หรือเครื่องบันทึก) ติดต่อไม่ได้
@@ -20,6 +22,7 @@ type Outage struct { Cam, Name, From, To string; Notified bool }
 
 var keepDaysV, capGBV atomic.Int64
 var recDirV atomic.Value
+var httpsOnly atomic.Bool
 
 func recRoot() string {
 	if v, _ := recDirV.Load().(string); v != "" { return v }
@@ -32,6 +35,7 @@ func applySettings() {
 	if s.KeepDays < 1 { s.KeepDays = keepDays }
 	if s.CapGB < 1 { s.CapGB = capGB }
 	keepDaysV.Store(int64(s.KeepDays)); capGBV.Store(int64(s.CapGB)); recDirV.Store(s.RecDir)
+	httpsOnly.Store(s.HTTPSOnly); motionSens.Store(int64(s.MotionSens))
 }
 
 func recUsed() (n int64) {
@@ -51,6 +55,7 @@ type setReq struct {
 	RecDir, SMTPHost, SMTPUser, SMTPPass          string
 	MailFrom, MailTo, Webhook                     string
 	On                                            bool
+	Sens                                          int
 }
 
 func settingsH(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +104,12 @@ func settingsH(w http.ResponseWriter, r *http.Request) {
 		for i := range db.Cameras { if db.Cameras[i].NVR == "" { db.Cameras[i].Rec = q.On } }
 		save(); mu.Unlock()
 		audit(r, u, "setRec", fmt.Sprintf("all=%v", q.On))
+	case "https", "sens":
+		if q.Sens < -1 || q.Sens > 1 { bad("ตั้งค่าไม่ถูกต้อง"); return }
+		mu.Lock()
+		if q.Action == "https" { db.Settings.HTTPSOnly = q.On } else { db.Settings.MotionSens = q.Sens }
+		applySettings(); save(); mu.Unlock()
+		audit(r, u, "settings", fmt.Sprintf("%s=%v/%d", q.Action, q.On, q.Sens))
 	default:
 		bad("คำขอไม่ถูกต้อง"); return
 	}

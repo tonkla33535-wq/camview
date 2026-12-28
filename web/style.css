@@ -54,6 +54,8 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 .now{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:6px}.tools.mid{align-items:center}.tools input{width:auto}
 .tl{position:relative;height:46px;border-radius:8px;background:var(--raise);overflow:hidden}.tl i{position:absolute;top:0;bottom:0;background:var(--ok);opacity:.75;min-width:1px}.tl u{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--key);box-shadow:0 0 0 1px #14202e;pointer-events:none}
 .tl input{position:absolute;inset:0;height:100%;min-height:0;padding:0;margin:0;opacity:0;cursor:pointer}.tl:focus-within{outline:3px solid var(--key)}.tlh{display:flex;justify-content:space-between;color:var(--dim);font-size:13px}
+.mv{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;box-shadow:0 0 0 1px #0006;flex:none}.hours button,.clips button{gap:6px}.hours .mv{width:7px;height:7px}.cut summary{padding:0}.cut form{margin-top:12px}details.box{border:1px solid var(--line);padding:14px 18px;margin:0}
+.recs label{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.recs select{width:auto}.recs small{display:block}
 /* รายการและการ์ด */
 .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .menu a{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;text-decoration:none}.menu a:hover{border-color:var(--key)}
