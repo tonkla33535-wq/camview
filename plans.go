@@ -13,6 +13,19 @@ func findCam(id string) (c Camera) {
 	return
 }
 
+// pinExists: หมุดเป็นได้ทั้งกล้องและเครื่องบันทึก (ผู้เรียกถือ mu)
+func pinExists(id string) bool {
+	for _, r := range db.Recorders { if r.ID == id { return true } }
+	return findCam(id).ID != ""
+}
+
+// seesPin: เห็นเครื่องบันทึกเมื่อเห็นกล้องของเครื่องนั้นอย่างน้อยหนึ่งช่อง (ผู้เรียกถือ mu)
+func seesPin(u *User, id string) bool {
+	if id == "" { return false }
+	for _, c := range db.Cameras { if (c.ID == id || c.NVR == id) && canSee(u, c) { return true } }
+	return false
+}
+
 func planUpload(w http.ResponseWriter, r *http.Request) {
 	u := current(r)
 	if r.Method != "POST" || u == nil || u.Role != "admin" { http.Error(w, "เฉพาะผู้ดูแล", 403); return }

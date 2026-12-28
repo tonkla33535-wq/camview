@@ -332,3 +332,14 @@ func TestDetectStopsOnWrongPassword(t *testing.T) {
 		t.Fatal(err, tries.Load())
 	}
 }
+
+// ผู้ชมที่ไม่มีสิทธิ์ในเครื่องบันทึก ต้องไม่เห็นหมุดหรือชื่อของเครื่องนั้น
+func TestRecorderPinAccess(t *testing.T) {
+	fresh(t)
+	db.Recorders = []Recorder{{ID: "r1", Name: "A"}}
+	db.Cameras = []Camera{{ID: "c1", Group: "A", NVR: "r1"}, {ID: "c2", Group: "B"}}
+	in, out := &User{Role: "viewer", Groups: []string{"A"}}, &User{Role: "viewer", Groups: []string{"B"}}
+	if !seesPin(in, "r1") || seesPin(out, "r1") || seesPin(in, "c2") || !seesPin(out, "c2") || seesPin(in, "") {
+		t.Fatal("สิทธิ์หมุดผิด")
+	}
+}

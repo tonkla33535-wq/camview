@@ -109,10 +109,13 @@ func api(w http.ResponseWriter, r *http.Request) {
 			ps := []map[string]any{}
 			for _, p := range db.Plans {
 				pins := []Pin{}
-				for _, pn := range p.Pins { if canSee(u, findCam(pn.Cam)) { pins = append(pins, pn) } }
+				for _, pn := range p.Pins { if seesPin(u, pn.Cam) { pins = append(pins, pn) } }
 				ps = append(ps, map[string]any{"id": p.ID, "name": p.Name, "pins": pins})
 			}
 			out["plans"] = ps
+			ns := []map[string]string{}
+			for _, x := range db.Recorders { if seesPin(u, x.ID) { ns = append(ns, map[string]string{"id": x.ID, "name": x.Name}) } }
+			out["nvrs"] = ns
 			if u.Name == "" {
 				out["me"], out["anon"] = "เครื่องนี้", true
 			}
@@ -210,7 +213,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		for i := range db.Plans {
 			if db.Plans[i].ID != q.ID { continue }
 			pins := []Pin{}
-			for _, pn := range q.Pins { if findCam(pn.Cam).ID != "" && pn.X >= 0 && pn.X <= 1 && pn.Y >= 0 && pn.Y <= 1 && len(pins) < 100 { pins = append(pins, pn) } }
+			for _, pn := range q.Pins { if pinExists(pn.Cam) && pn.X >= 0 && pn.X <= 1 && pn.Y >= 0 && pn.Y <= 1 && len(pins) < 100 { pins = append(pins, pn) } }
 			db.Plans[i].Pins = pins; save()
 		}
 	case "delPlan":
