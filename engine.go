@@ -42,6 +42,9 @@ func startEngine() {
 			s[c.ID+"_hd"] = c.HD
 		}
 	}
+	for id, p := range playbacks {
+		s[id] = p.url
+	}
 	engineWant.Store(s)
 	select {
 	case engineKick <- struct{}{}:
@@ -85,6 +88,9 @@ func engineCall(method, path string) error {
 // syncStreams ปรับสตรีมใน go2rtc ที่กำลังทำงานจาก have ให้เป็น want
 func syncStreams(have, want map[string]string) error {
 	for id, src := range have {
+		if want[id] != "" && id[0] == 'p' {
+			continue // ดูย้อนหลังอยู่: เปลี่ยนต้นทางโดยไม่ลบสตรีม (ดู sealPlayback)
+		}
 		if want[id] != src {
 			// go2rtc ลบบรรทัดในไฟล์ตั้งค่าเอง และตอบ 400 ถ้าหาไม่เจอ การลบหลายสตรีมจึงต้องเขียนไฟล์ให้ครบก่อนทุกครั้ง
 			if err := writeEngineConfig(have); err != nil {

@@ -26,6 +26,7 @@
 | detect.go | `/app/detect` หายี่ห้อ/สตรีม/HD/PTZ จาก IP + รหัส, `camURL()` ตรวจที่อยู่กล้อง |
 | probe.go | ทดสอบ RTSP DESCRIBE (Digest/Basic) ก่อนเพิ่มกล้อง |
 | recorder.go | DVR/NVR: เพิ่มเครื่องบันทึกแล้วสร้างกล้องรายช่อง |
+| nvrplay.go | ย้อนหลังจากเครื่องบันทึก: รายการจาก ISAPI (Hikvision) / mediaFileFind.cgi (Dahua) และสตรีมชั่วคราว `p…` ใน go2rtc ใช้ได้ครั้งเดียว |
 | plans.go | แผนผังอาคาร + หมุดกล้องและเครื่องบันทึก (`Pin.Cam` เป็น id ของอย่างใดอย่างหนึ่ง) |
 | settings.go | ตั้งค่า (เก็บวิดีโอ, SMTP, Webhook), ประวัติกล้องหลุด, แจ้งเตือน |
 | rec.go | งานเบื้องหลัง `every()` (ping, บันทึก, ลบไฟล์เก่า) |

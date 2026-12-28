@@ -1,5 +1,6 @@
 import {T,E,$,$$,app,icon,go,store,isAdmin,canControl,api,admin,toast,ask,busy,head,show,groups,dialog,field,submit,saveAs,loc,redraw} from '/core.js';
-let group='';
+import {nvrPlay} from '/nvr.js';
+let group='',from='nvr';
 const capHTML=c=>`<div class="cap"><span>${E(c.name)}</span>${c.rec?`<span class="rec">${T('กำลังบันทึก','Recording')}</span>`:''}</div>`;
 function tile(c){const b=document.createElement('button');b.className='tile';b.dataset.cam=c.id;b.setAttribute('aria-label',c.name);b.innerHTML=capHTML(c);show(b,c);b.onclick=()=>go('cam/'+c.id);return b}
 const key=c=>[c.id,c.online,c.name,c.group,c.rec,c.hd,c.ptz].join('|');
@@ -68,8 +69,10 @@ export function play(m,[id,day]){
  const all=app.S.cameras;let c=all.find(c=>c.id==id);
  if(!all.length){m.innerHTML=head(T('ดูย้อนหลัง','Recordings'))+`<p class="dim">${T('ยังไม่มีกล้อง','No cameras yet')}</p>`;return}
  if(!c){c=all.find(x=>x.id==store.get('playCam'))||all.find(x=>x.rec)||all[0];id=c.id}store.set('playCam',id);
- m.innerHTML=head(T('ดูย้อนหลัง','Recordings'),'',`<select id="c" style="width:auto;max-width:100%" aria-label="${T('กล้อง','Camera')}">${all.map(x=>`<option value="${x.id}" ${x.id==id?'selected':''}>${E(x.name)}</option>`).join('')}</select>`)+`<div id="b"><p class="spin">${T('กำลังโหลด…','Loading…')}</p></div>`;
+ m.innerHTML=head(T('ดูย้อนหลัง','Recordings'),'',`<select id="c" style="width:auto;max-width:100%" aria-label="${T('กล้อง','Camera')}">${all.map(x=>`<option value="${x.id}" ${x.id==id?'selected':''}>${E(x.name)}</option>`).join('')}</select>`)+(c.nvr?`<div class="chips">${[['nvr',T('จากเครื่องบันทึก','From the recorder')],['pc',T('ที่บันทึกในคอม','Saved on this computer')]].map(([v,l])=>`<button data-f="${v}" class="${v==from?'on':''}">${l}</button>`).join('')}</div>`:'')+`<div id="b"><p class="spin">${T('กำลังโหลด…','Loading…')}</p></div>`;
+ $$('[data-f]',m).forEach(b=>b.onclick=()=>{from=b.dataset.f;redraw()});
  $('#c',m).onchange=e=>go('play/'+e.target.value);
+ if(c.nvr&&from=='nvr')return nvrPlay($('#b',m),c,day);
  const o=$('#b',m),D=s=>new Date(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8));
  api('records?detail=1&id='+id).then(l=>{
   if(!o.isConnected)return;

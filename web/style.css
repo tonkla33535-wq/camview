@@ -51,6 +51,9 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 /* ย้อนหลัง */
 .hours{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin:6px 0 14px}.hours button{padding:0;min-height:44px}.hours button:disabled{opacity:.28}
 .clips{display:flex;flex-wrap:wrap;gap:7px}.clips button{min-width:84px}
+.now{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;margin-right:6px}.tools.mid{align-items:center}.tools input{width:auto}
+.tl{position:relative;height:46px;border-radius:8px;background:var(--raise);overflow:hidden}.tl i{position:absolute;top:0;bottom:0;background:var(--ok);opacity:.75;min-width:1px}.tl u{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--key);box-shadow:0 0 0 1px #14202e;pointer-events:none}
+.tl input{position:absolute;inset:0;height:100%;min-height:0;padding:0;margin:0;opacity:0;cursor:pointer}.tl:focus-within{outline:3px solid var(--key)}.tlh{display:flex;justify-content:space-between;color:var(--dim);font-size:13px}
 /* รายการและการ์ด */
 .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .menu a{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;text-decoration:none}.menu a:hover{border-color:var(--key)}
@@ -90,4 +93,4 @@ nav{position:fixed;inset:auto 0 0 0;top:auto;height:calc(var(--bar) + env(safe-a
 nav b.logo,nav .who{display:none}nav a{flex:1;min-width:0;flex-direction:column;gap:1px;padding:5px 2px;font-size:13px;justify-content:center;position:relative}nav a i.dot{position:absolute;top:5px;right:26%}
 main{padding:14px 12px 24px}h1{font-size:21px}.hours{grid-template-columns:repeat(6,1fr)}.wide{display:none}.head{gap:8px;margin-bottom:12px}.head .btn{padding:9px 11px}
 .stage .frame{margin:0 -12px;border-radius:0}.ctl{justify-content:center;gap:20px}.pre{flex-basis:100%}.pad{grid-template-columns:repeat(3,66px);grid-template-rows:repeat(3,66px)}.pad button,.zoom button{width:66px;height:66px}
-.tools>*{flex:1 1 44%}}
+.tools>*{flex:1 1 44%}.day button{flex:none}.day input{flex:1}}

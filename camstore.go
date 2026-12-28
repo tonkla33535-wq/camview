@@ -11,14 +11,25 @@ func gb(b float64) string {
 }
 
 // digestGet เรียก HTTP แบบ Digest (กล้อง Dahua/Imou ใช้วิธีนี้)
-func digestGet(c Camera, raw string) (string, error) {
+func digestGet(c Camera, raw string) (string, error) { return digest(c.User, c.Pass, "GET", raw, "") }
+
+// digest ส่งคำขอพร้อมล็อกอินแบบ Digest ใช้กับกล้องและเครื่องบันทึก
+func digest(user, pass, method, raw, body string) (string, error) {
 	cl := &http.Client{Timeout: 6 * time.Second}
-	res, err := cl.Get(raw)
+	send := func(auth string) (*http.Response, error) {
+		req, err := http.NewRequest(method, raw, strings.NewReader(body))
+		if err != nil { return nil, err }
+		if body != "" { req.Header.Set("Content-Type", "application/xml") }
+		if auth != "" { req.Header.Set("Authorization", auth) }
+		return cl.Do(req)
+	}
+	res, err := send("")
 	if err != nil { return "", err }
 	if res.StatusCode == 401 {
-		h := res.Header.Get("Www-Authenticate")
+		h := ""
+		for _, v := range res.Header.Values("Www-Authenticate") { if h == "" && strings.HasPrefix(v, "Digest") && !strings.Contains(v, "SHA-256") { h = v } } // บางเครื่องเสนอหลายวิธี
 		res.Body.Close()
-		if !strings.HasPrefix(h, "Digest") { return "", fmt.Errorf("กล้องไม่รองรับวิธีล็อกอินนี้") }
+		if h == "" { return "", fmt.Errorf("กล้องไม่รองรับวิธีล็อกอินนี้") }
 		get := func(k string) string {
 			if m := regexp.MustCompile(k + `="([^"]*)"`).FindStringSubmatch(h); m != nil { return m[1] }
 			return ""
@@ -26,13 +37,13 @@ func digestGet(c Camera, raw string) (string, error) {
 		u, _ := url.Parse(raw)
 		md := func(s string) string { x := md5.Sum([]byte(s)); return hex.EncodeToString(x[:]) }
 		realm, nonce, cn, uri := get("realm"), get("nonce"), rnd(8), u.RequestURI()
-		resp := md(md(c.User+":"+realm+":"+c.Pass) + ":" + nonce + ":00000001:" + cn + ":auth:" + md("GET:"+uri))
-		req, _ := http.NewRequest("GET", raw, nil)
-		req.Header.Set("Authorization", fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s", qop=auth, nc=00000001, cnonce="%s", response="%s"`, c.User, realm, nonce, uri, cn, resp))
-		if res, err = cl.Do(req); err != nil { return "", err }
+		resp := md(md(user+":"+realm+":"+pass) + ":" + nonce + ":00000001:" + cn + ":auth:" + md(method+":"+uri))
+		auth := fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s", qop=auth, nc=00000001, cnonce="%s", response="%s"`, user, realm, nonce, uri, cn, resp)
+		if o := get("opaque"); o != "" { auth += `, opaque="` + o + `"` }
+		if res, err = send(auth); err != nil { return "", err }
 	}
 	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != 200 { return "", fmt.Errorf("กล้องตอบ %d", res.StatusCode) }
 	return string(b), nil
 }

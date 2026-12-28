@@ -426,7 +426,7 @@ func resetAdmin() {
 }
 
 // version: 1.0 = เพิ่มกล้องและหมุนกล้องได้ รุ่นถัดไปนับตามชุดฟีเจอร์ (ดูประวัติใน README)
-const version = "2.1.0"
+const version = "2.2.0"
 
 // logTo เก็บบันทึกการทำงานใน camview.log (รุ่นติดตั้งไม่มีหน้าต่างให้ดู) เกิน 2 MB ขึ้นไฟล์ใหม่ตอนเปิดโปรแกรม
 func logTo() {
@@ -464,9 +464,12 @@ func routes() http.Handler {
 		if o := r.Header.Get("Origin"); o != "" { if x, err := url.Parse(o); err != nil || x.Host != r.Host { http.Error(w, "forbidden", 403); return } }
 		id := r.URL.Query().Get("src")
 		cam := camByID(strings.TrimSuffix(id, "_hd"))
-		if cam.ID == "" || (id != cam.ID && cam.HD == "") { http.NotFound(w, r); return }
+		if strings.HasPrefix(id, "p") {
+			if cam = takePlayback(id, u); cam.ID != "" { defer endPlayback(id) }
+		} else if id != cam.ID && cam.HD == "" { cam = Camera{} }
+		if cam.ID == "" { http.NotFound(w, r); return }
 		if !canSee(u, cam) { http.Error(w, "forbidden", 403); return }
-		auditOnce(r, u, "view", cam.Name)
+		if id[0] != 'p' { auditOnce(r, u, "view", cam.Name) }
 		waitEngine(r, id)
 		viewers.Add(1); defer viewers.Add(-1)
 		r.URL.RawQuery = "src=" + id
@@ -486,7 +489,7 @@ func routes() http.Handler {
 		"/app/settings": settingsH, "/app/outages": outagesH, "/app/probe": probe, "/app/presets": presetsH, "/app/hd": hdH,
 		"/app/planupload": planUpload, "/plan/": planImage, "/app/audit": auditList, "/app/backups": backups, "/app/export": export,
 		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll,
-		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH,
+		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH, "/app/nvr": nvrH, "/app/nvrplay": nvrPlayH,
 	} { mux.HandleFunc(p, h) }
 	return mux
 }

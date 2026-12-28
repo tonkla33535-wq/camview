@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -385,5 +386,114 @@ func TestPerDay(t *testing.T) {
 	}
 	if perDay(nil) != 0 {
 		t.Fatal("ไม่มีไฟล์ต้องได้ 0")
+	}
+}
+
+// fakeNVR จำลองเครื่องบันทึกทั้งสองยี่ห้อ (admin/pw) คืนจำนวนครั้งที่รหัสผิด
+func fakeNVR(t *testing.T) *atomic.Int32 {
+	bad := &atomic.Int32{}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		md := func(s string) string { return fmt.Sprintf("%x", md5.Sum([]byte(s))) }
+		h := r.Header.Get("Authorization")
+		get := func(k string) string {
+			_, v, _ := strings.Cut(h, k+`="`)
+			v, _, _ = strings.Cut(v, `"`)
+			return v
+		}
+		if h == "" || get("response") != md(md("admin:R:pw")+":N:00000001:"+get("cnonce")+":auth:"+md(r.Method+":"+r.URL.RequestURI())) {
+			if h != "" {
+				bad.Add(1)
+			}
+			w.Header().Add("Www-Authenticate", `Basic realm="R"`)
+			w.Header().Add("Www-Authenticate", `Digest realm="R", nonce="N", qop="auth"`)
+			w.WriteHeader(401)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		switch q := r.URL.Query(); {
+		case strings.Contains(string(b), "<trackID>201</trackID>") && strings.Contains(string(b), "<searchResultPostion>0<"):
+			io.WriteString(w, `<CMSearchResult><responseStatusStrg>MORE</responseStatusStrg><timeSpan><startTime>2026-12-26T23:50:00Z</startTime><endTime>2026-12-27T01:00:00Z</endTime></timeSpan><timeSpan>
+				<startTime>2026-12-27T01:00:01Z</startTime><endTime>2026-12-27T02:00:00Z</endTime></timeSpan></CMSearchResult>`)
+		case strings.Contains(string(b), "<searchResultPostion>2<"):
+			io.WriteString(w, `<CMSearchResult><responseStatusStrg>OK</responseStatusStrg><timeSpan><startTime>2026-12-27T10:00:00+07:00</startTime><endTime>2026-12-28T00:10:00+07:00</endTime></timeSpan></CMSearchResult>`)
+		case q.Get("action") == "factory.create":
+			io.WriteString(w, "result=77\r\n")
+		case q.Get("action") == "findFile" && q.Get("object") == "77" && q.Get("condition.Channel") == "2" && q.Get("condition.StartTime") == "2026-12-27 00:00:00":
+			io.WriteString(w, "OK\r\n")
+		case q.Get("action") == "findFile":
+			w.WriteHeader(400)
+		case q.Get("action") == "findNextFile":
+			io.WriteString(w, "found=2\r\nitems[0].Channel=1\r\nitems[0].EndTime=2026-12-27 09:00:00\r\nitems[0].StartTime=2026-12-27 08:00:00\r\nitems[1].StartTime=2026-12-27 12:00:00\r\nitems[1].EndTime=2026-12-27 12:30:00\r\n")
+		}
+	}))
+	t.Cleanup(s.Close)
+	_, nvrPort, _ = net.SplitHostPort(s.Listener.Addr().String())
+	t.Cleanup(func() { nvrPort = "80"; nvrDays.Clear() })
+	return bad
+}
+
+func TestRecorderDay(t *testing.T) {
+	bad := fakeNVR(t)
+	day := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	r := Recorder{ID: "r1", Brand: "hik", IP: "127.0.0.1", User: "admin", Pass: "pw"}
+	if l := nvrDay(r, 2, day); l.err != "" || fmt.Sprint(l.segs) != "[[0 7200] [36000 86399]]" {
+		t.Fatal(l)
+	}
+	r.ID, r.Brand = "r2", "dahua"
+	if l := nvrDay(r, 2, day); l.err != "" || fmt.Sprint(l.segs) != "[[28800 32400] [43200 45000]]" {
+		t.Fatal(l)
+	}
+	if l := nvrDay(r, 3, day); l.err != "" || len(l.segs) != 0 {
+		t.Fatal("ไม่มีไฟล์ต้องไม่ใช่ข้อผิดพลาด", l)
+	}
+	r.Pass = "wrong"
+	for ch := 1; ch < 6; ch++ {
+		if l := nvrDay(r, ch, day); l.err != errNvrPw {
+			t.Fatal(l)
+		}
+	}
+	if bad.Load() != 1 {
+		t.Fatal("ลองรหัสผิดซ้ำ", bad.Load())
+	}
+}
+
+func TestPlaybackURL(t *testing.T) {
+	a := time.Date(2026, 12, 27, 8, 5, 0, 0, time.UTC)
+	r := Recorder{Brand: "dahua", IP: "10.0.0.5", User: "admin", Pass: "a#b/c"}
+	if u := pbURL(r, 3, a, a.Add(time.Hour)); u != "rtsp://admin:a%23b%2Fc@10.0.0.5:554/cam/playback?channel=3&subtype=0&starttime=2026_12_27_08_05_00&endtime=2026_12_27_09_05_00" {
+		t.Fatal(u)
+	}
+	r.Brand = "hik"
+	if u := pbURL(r, 12, a, a.Add(time.Hour)); !strings.HasSuffix(u, "/Streaming/tracks/1201?starttime=20261227T080500Z&endtime=20261227T090500Z") {
+		t.Fatal(u)
+	}
+}
+
+func TestPlaybackAccess(t *testing.T) {
+	fresh(t)
+	db.Recorders = []Recorder{{ID: "r1", Name: "A", Brand: "hik", IP: "127.0.0.1"}}
+	db.Cameras = []Camera{{ID: "c1", Group: "A", NVR: "r1", Ch: 1}, {ID: "c2", Group: "B"}}
+	check := func(u *User, id string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if _, _, ok := nvrCam(w, u, id); ok != (want == 200) || w.Code != want {
+			t.Fatal(id, w.Code)
+		}
+	}
+	check(nil, "c1", 403)
+	check(&User{Name: "v", Role: "viewer"}, "c1", 403)
+	check(&User{Name: "o", Role: "operator", Groups: []string{"B"}}, "c1", 403)
+	check(&User{Name: "o", Role: "operator", Groups: []string{"A"}}, "c1", 200)
+	check(&User{Name: "a", Role: "admin"}, "c2", 400)
+	mu.Lock()
+	playbacks["p1"] = playback{url: "rtsp://x", cam: "c1", user: "a"}
+	startEngine()
+	mu.Unlock()
+	if engineStreams()["p1"] == "" || takePlayback("p1", &User{Name: "b", Role: "admin"}).ID != "" || takePlayback("p1", &User{Name: "a", Role: "admin"}).ID != "c1" || takePlayback("p1", &User{Name: "a", Role: "admin"}).ID != "" {
+		t.Fatal("สตรีมชั่วคราวต้องใช้ได้ครั้งเดียวและเฉพาะคนที่ขอ")
+	}
+	endPlayback("p1")
+	if engineStreams()["p1"] != "" {
+		t.Fatal("ปิดแล้วต้องลบสตรีม")
 	}
 }

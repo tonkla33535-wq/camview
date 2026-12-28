@@ -22,4 +22,24 @@ class H(http.server.BaseHTTPRequestHandler):
       else: r='ContinuousZoomVelocitySpace' if op=='GetNodes' else ''
       if op in('ContinuousMove','Stop','GotoPreset','SetPreset','RemovePreset','SystemReboot'):cmds.append(op)
     b=('<E>'+r+'</E>').encode();s.send_response(c);s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
+# เครื่องบันทึกจำลองที่ 10.9.9.4 (Dahua) และ 10.9.9.5 (Hikvision): มีวิดีโอ 08:00:00-08:00:08 และ 08:30-10:00 ช่อง 1 ช่องอื่นไม่ตอบรายการ
+class R(http.server.BaseHTTPRequestHandler):
+  def log_message(s,*a):pass
+  def do_POST(s):s.do_GET()
+  def do_GET(s):
+    md=lambda x:hashlib.md5(x.encode()).hexdigest();q=s.rfile.read(int(s.headers.get('Content-Length') or 0)).decode();h=s.headers.get('Authorization','');g=lambda k:(re.search(k+'="([^"]*)"',h) or [0,''])[1]
+    c,b=200,'OK'
+    if g('response')!=md(md('admin:R:Safe1234')+':N:00000001:'+g('cnonce')+':auth:'+md(s.command+':'+s.path)):c=401
+    elif 'factory.create' in s.path:b='result=5'
+    elif 'findFile' in s.path:
+      s.server.day=re.search(r'StartTime=([\d-]+)',s.path)[1]
+      if 'Channel=1&' not in s.path:c=501
+    elif 'findNextFile' in s.path:b='found=2\n'+''.join(f'items[{i}].StartTime={s.server.day} {x}\nitems[{i}].EndTime={s.server.day} {y}\n' for i,(x,y) in enumerate(T))
+    elif 'search' in s.path:d=re.search(r'startTime>([\d-]+)',q)[1];b='<CMSearchResult><responseStatusStrg>OK</responseStatusStrg>'+''.join(f'<timeSpan><startTime>{d}T{x}Z</startTime><endTime>{d}T{y}Z</endTime></timeSpan>' for x,y in T)+'</CMSearchResult>'
+    b=b.encode();s.send_response(c)
+    if c==401:s.send_header('WWW-Authenticate','Digest realm="R", nonce="N", qop="auth"')
+    s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
+T=[('08:00:00','08:00:08'),('08:30:00','10:00:00')]
+import threading
+for ip in('10.9.9.4','10.9.9.5'):threading.Thread(target=http.server.ThreadingHTTPServer((ip,80),R).serve_forever,daemon=True).start()
 http.server.ThreadingHTTPServer(('10.9.9.2',80),H).serve_forever()

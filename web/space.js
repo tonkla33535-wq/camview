@@ -12,10 +12,10 @@ export async function space(m){
  // ค่าต่อวันของแต่ละกล้อง: วัดจากไฟล์จริง > ค่าที่ตั้งในกล้อง > ค่าเฉลี่ยของกล้องตัวอื่น
  const est=(list,get,dflt)=>{const l=list.map(c=>({c,...get(c)})),known=l.filter(x=>x.d>0),avg=known.length?known.reduce((a,x)=>a+x.d,0)/known.length:dflt*DAY;return l.map(x=>x.d>0?x:{...x,d:avg,how:'guess'})};
  const kb=(c,k)=>F[c.id]?.[k]||B[c.id]?.[k]||0;
- const pc=est(cams,c=>U[c.id]?.perDay?{d:U[c.id].perDay/1e9,how:'real'}:{d:kb(c,'SubKbps')*DAY,how:'set'},512);
+ const pc=est(cams.filter(c=>c.rec||!c.nvr),c=>U[c.id]?.perDay?{d:U[c.id].perDay/1e9,how:'real'}:{d:kb(c,'SubKbps')*DAY,how:'set'},512);
  const card=est(cams.filter(c=>!c.nvr),c=>({d:kb(c,'MainKbps')*DAY,how:'set'}),2048);
  const HOW={real:T('วัดจากวิดีโอจริง','measured'),set:T('จากค่าที่ตั้งในกล้อง','from camera settings'),guess:T('ประมาณ (ยังอ่านค่าจากกล้องไม่ได้)','estimate (camera not readable yet)')};
- if(!cams.length){o.innerHTML=`<p class="dim">${T('ยังไม่มีกล้อง','No cameras yet')}</p>`;return}
+ if(!pc.length){o.innerHTML=`<p class="dim">${cams.length?T('กล้องทุกตัวมาจากเครื่องบันทึก วิดีโอเก็บในเครื่องบันทึก ไม่ใช้พื้นที่คอม','All cameras belong to a recorder. Video is kept there and uses no space on this computer.'):T('ยังไม่มีกล้อง','No cameras yet')}</p>`;return}
  const paint=()=>{
   const N=Math.min(365,Math.max(1,+store.get('planDays',30)||30)),rec=pc.filter(x=>x.c.rec),use=rec.length?rec:pc,day=use.reduce((a,x)=>a+x.d,0),need=day*N;
   const capGB=s.CapGB*1.073741824,have=(s.Free+s.Used)/1e9,room=Math.max(0,have-Math.max(10,s.Total/1e9*.05)),known=s.Total>0,enough=room>=need*1.1;
@@ -24,7 +24,7 @@ export async function space(m){
   o.innerHTML=`<div class="chips">${[7,15,30,60,90].map(n=>`<button data-n="${n}" class="${n==N?'on':''}">${n} ${T('วัน','days')}</button>`).join('')}</div>
   <div class="box"><h2>${T('บันทึกลงคอมเครื่องนี้','Recording on this computer')}</h2>
    <div class="figs"><div><small>${T('ใช้ต่อวัน','Per day')}</small><b>${gb(day)}</b></div><div><small>${T(`เก็บ ${N} วันต้องมี`,`${N} days needs`)}</small><b>${gb(need)}</b></div>${known?`<div><small>${T('ไดรฟ์นี้ใช้ได้','Usable on this drive')}</small><b class="${enough?'ok':'no'}">${gb(room)}</b></div>`:''}</div>
-   <p class="dim">${rec.length?T(`คิดจากกล้องที่เปิดบันทึก ${rec.length} ตัว`,`Based on ${rec.length} cameras with recording on`):T(`ยังไม่ได้เปิดบันทึก คิดเผื่อครบทุกกล้อง ${pc.length} ตัว`,`Recording is off. Assumes all ${pc.length} cameras.`)}</p>
+   <p class="dim">${rec.length?T(`คิดจากกล้องที่เปิดบันทึก ${rec.length} ตัว`,`Based on ${rec.length} cameras with recording on`):T(`ยังไม่ได้เปิดบันทึก คิดเผื่อครบทุกกล้อง ${pc.length} ตัว${pc.length<cams.length?' (ไม่รวมกล้องของเครื่องบันทึก)':''}`,`Recording is off. Assumes all ${pc.length} cameras${pc.length<cams.length?' (recorder cameras not included)':''}.`)}</p>
    ${known?`<p class="note"><b class="${enough?'ok':'no'}">${enough?T(`พื้นที่พอสำหรับ ${N} วัน`,`Enough space for ${N} days`):T(`พื้นที่ไม่พอ ขาดอีกประมาณ ${gb(need*1.1-room)}`,`Not enough space, about ${gb(need*1.1-room)} short`)}</b><br>${rec.length?T(`ตอนนี้ตั้งไว้ ${s.KeepDays} วัน ไม่เกิน ${s.CapGB} GB จึงเก็บได้จริงประมาณ ${nowDays} วัน`,`Now set to ${s.KeepDays} days and at most ${s.CapGB} GB, which keeps about ${nowDays} days`):T('เปิดบันทึกได้ที่หน้า การบันทึกวิดีโอ','Turn recording on from the Recording page')}</p>`:''}
    <div class="acts">${known&&enough&&!done?`<button id="set" class="key">${T(`ตั้งให้เก็บ ${N} วัน`,`Keep ${N} days`)}</button>`:''}<a class="btn" href="#/settings/record">${T('ไปหน้าการบันทึกวิดีโอ','Open recording page')}</a></div>
    <details ${known&&!enough?'open':''}><summary>${T('วิธีเพิ่มพื้นที่ในคอม','How to add space on the computer')}</summary><ol>

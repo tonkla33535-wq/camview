@@ -1,5 +1,10 @@
 // คำแปลข้อความที่เซิร์ฟเวอร์ส่งมา (ไทย → อังกฤษ) ข้อความในหน้าเว็บเขียนสองภาษาคู่กันด้วย T() ใน core.js
 const EN={
+"ชื่อผู้ใช้หรือรหัสผ่านของเครื่องบันทึกไม่ถูกต้อง":"The recorder username or password is wrong",
+"เครื่องบันทึกไม่ส่งรายการวิดีโอให้โปรแกรมอื่น":"The recorder does not share its list of recordings",
+"ติดต่อเครื่องบันทึกไม่ได้":"Cannot reach the recorder",
+"กล้องนี้ไม่ได้มาจากเครื่องบันทึก":"This camera does not belong to a recorder",
+"มีคนดูย้อนหลังจากเครื่องบันทึกหลายคนแล้ว รอสักครู่แล้วลองใหม่":"Too many people are watching recorder video. Wait a moment and try again.",
 "เข้าสู่ระบบ":"Log in",
 "ชื่อผู้ใช้":"Username",
 "รหัสผ่าน":"Password",
@@ -145,6 +150,7 @@ const EN={
 "อีเมล: หมดเวลา":"Email: timed out"};
 // SUB แทนที่เป็นท่อน ใช้กับข้อความที่มีตัวเลขหรือชื่อปนอยู่
 const SUB=[
+["เครื่องบันทึกไม่เปิดวิดีโอช่วงนี้ให้","The recorder would not open this part of the recording"],
 ["กล้องรุ่นนี้ไม่เปิดคำสั่งอ่านขนาดการ์ดให้โปรแกรมอื่น (ดูในแอป Imou Life แทน)","This camera model does not expose card size to other programs (check the Imou Life app instead)"],
 ["กล้องตอบแต่ไม่ส่งข้อมูลการ์ด (ตรวจว่าใส่การ์ดและฟอร์แมตแล้ว)","The camera replied but sent no card data (check the card is inserted and formatted)"],
 ["กล้องไม่ตอบกลับ (อาจไม่ได้ใส่การ์ด หรือรุ่นนี้ไม่รองรับ)","Camera did not respond (no card inserted, or not supported)"],

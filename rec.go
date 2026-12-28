@@ -45,6 +45,7 @@ func purge() {
 	auditMu.Lock()
 	for k, t := range auditSeen { if now.Sub(t) > 10*time.Minute { delete(auditSeen, k) } }
 	auditMu.Unlock()
+	purgeNvr()
 }
 
 func scheduleRec() {
