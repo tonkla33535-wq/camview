@@ -85,17 +85,21 @@ func camHost(c Camera) string {
 	return x.Hostname()
 }
 
-var moveNext = map[string]time.Time{} // ใช้เฉพาะใน followMoved ซึ่งไม่ทำงานซ้อนกัน
+type moveTry struct {
+	n    int
+	next time.Time
+}
+
+var moveNext = map[string]moveTry{} // IP เดิม+MAC → ลองครั้งต่อไป (ใช้เฉพาะใน followMoved ซึ่งไม่ทำงานซ้อนกัน)
 var moveTried = map[string]bool{}
 
 func followMoved() {
 	type dev struct {
-		mac, port string
-		cam       Camera
-		n         int
+		old, mac, port, url string
+		now                 string // MAC ที่ตอบอยู่ที่ IP เดิม (ว่าง = ไม่มีใครตอบ)
 	}
 	table := arpTable()
-	lost := map[string]dev{} // IP เดิม → อุปกรณ์
+	lost := map[string]dev{}
 	owner := map[string]string{}
 	clash := map[string]bool{}
 	mu.Lock()
@@ -106,7 +110,11 @@ func followMoved() {
 		if h == "" {
 			continue
 		}
-		if hw := table[h]; hw != "" && !down[c.ID] && missed[c.ID] == 0 && c.MAC != hw {
+		hw := table[h]
+		if down[c.ID] || missed[c.ID] > 0 {
+			hw = ""
+		}
+		if hw != "" && c.MAC == "" {
 			c.MAC, changed = hw, true
 		}
 		if c.MAC == "" {
@@ -116,32 +124,51 @@ func followMoved() {
 			clash[c.MAC] = true
 		}
 		owner[c.MAC] = h
-		if down[c.ID] && lost[h].mac == "" {
+		// หาย หรือมีเครื่องอื่นมาใช้ IP นี้แทน (ไฟดับแล้วเราเตอร์แจก IP สลับกัน ภาพจะขึ้นผิดกล้อง)
+		if down[c.ID] || (hw != "" && hw != c.MAC) {
 			_, port, _ := net.SplitHostPort(hostPort(c.URL))
-			lost[h] = dev{mac: c.MAC, port: port, cam: *c}
+			lost[h+" "+c.MAC] = dev{h, c.MAC, port, c.URL, hw}
 		}
 	}
 	if changed {
 		save()
 	}
 	mu.Unlock()
-	for old, d := range lost {
-		if clash[d.mac] || time.Now().Before(moveNext[old]) || !strings.HasPrefix(d.cam.URL, "rtsp") {
+	for k := range moveNext {
+		if _, ok := lost[k]; !ok {
+			delete(moveNext, k)
+		}
+	}
+	for k, d := range lost {
+		if clash[d.mac] {
+			if d.now != "" {
+				adoptMAC(d.old, d.mac, d.now)
+			}
 			continue
 		}
-		moveNext[old] = time.Now().Add(5 * time.Minute)
-		sweep(old, d.port)
+		t := moveNext[k]
+		if time.Now().Before(t.next) || !strings.HasPrefix(d.url, "rtsp") {
+			continue
+		}
+		t.n++
+		t.next = time.Now().Add(min(time.Duration(t.n)*5*time.Minute, 30*time.Minute))
+		moveNext[k] = t
+		sweep(d.old, d.port)
 		found := []string{}
 		for ip, hw := range arpTable() {
-			if hw == d.mac && ip != old {
+			if hw == d.mac && ip != d.old {
 				found = append(found, ip)
 			}
+		}
+		if len(found) == 0 && d.now != "" && owner[d.now] == "" { // ไม่ใช่กล้องอื่นของเรา: เปลี่ยนเครื่องใหม่ที่ IP เดิม
+			adoptMAC(d.old, d.mac, d.now)
+			continue
 		}
 		if len(found) != 1 || !hostRx.MatchString(found[0]) {
 			continue
 		}
 		now := found[0]
-		try, err := changeURL(d.cam.URL, now, "", "")
+		try, err := changeURL(d.url, now, "", "")
 		if err != nil || moveTried[try] {
 			continue
 		}
@@ -152,9 +179,19 @@ func followMoved() {
 			}
 			continue
 		}
-		moveCam(old, now, d.mac)
-		delete(moveNext, old)
+		moveCam(d.old, now, d.mac)
 	}
+}
+
+func adoptMAC(host, old, now string) {
+	mu.Lock()
+	defer mu.Unlock()
+	for i := range db.Cameras {
+		if c := &db.Cameras[i]; camHost(*c) == host && c.MAC == old {
+			c.MAC = now
+		}
+	}
+	save()
 }
 
 // moveCam เปลี่ยน IP ของทุกกล้องและเครื่องบันทึกที่อยู่บนอุปกรณ์เดียวกัน

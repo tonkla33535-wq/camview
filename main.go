@@ -98,6 +98,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 	p := strings.TrimPrefix(r.URL.Path, "/app/")
 	switch p {
 	case "state":
+		var free, total int64; var low bool
+		if u != nil && u.Role == "admin" { free, total, low = lowDisk() } // นอก mu: โฟลเดอร์บนเครือข่ายที่หลุดอาจค้างนาน
 		mu.Lock(); defer mu.Unlock()
 		out := map[string]any{"setup": len(db.Users) == 0, "local": here(r), "version": version}
 		if u != nil {
@@ -135,7 +137,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 				rs := []map[string]any{}
 				for _, x := range db.Recorders { rs = append(rs, map[string]any{"id": x.ID, "name": x.Name, "brand": x.Brand, "ip": x.IP, "user": x.User, "channels": x.Channels}) }
 				out["recorders"] = rs
-				if free, total, low := lowDisk(); total > 0 { out["diskFree"], out["diskLow"] = free, low }
+				if total > 0 { out["diskFree"], out["diskLow"] = free, low }
 				if saveFailed.Load() { out["saveErr"] = true }
 				upInfoMu.Lock(); if upInfo.Latest != nil { out["update"] = upInfo.Latest.Version }; upInfoMu.Unlock()
 			}
@@ -239,6 +241,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			nu, err := changeURL(c.URL, q.IP, n.User, q.Password)
 			if err != nil || n.Name == "" { http.Error(w, "ข้อมูลไม่ครบ", 400); return }
 			if c.HD != "" { if c.HD, err = changeURL(c.HD, q.IP, n.User, q.Password); err != nil { c.HD = "" } }
+			if camHost(*c) != camHost(Camera{URL: nu}) { c.MAC = "" } // ผู้ใช้เปลี่ยนไปใช้อีกเครื่อง: ห้ามตามกลับไปหาตัวเดิม
 			c.URL = nu
 			c.Name, c.Group, c.Onvif, c.NoPTZ = n.Name, n.Group, n.Onvif, n.NoPTZ
 			if n.User != "" { c.User = n.User }
@@ -440,7 +443,10 @@ func logTo() {
 	if f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600); err == nil { log.SetOutput(io.MultiWriter(f, os.Stderr)) }
 }
 
-func fatal(v ...any) { m := fmt.Sprint(v...); log.Println(m); alertBox(m); os.Exit(1) }
+// tell ขึ้นหน้าต่างข้อความ ยกเว้นตอนเปิดก่อนล็อกอิน (-boot) ซึ่งไม่มีจอให้กดปิด โปรแกรมจะค้าง
+func tell(m string) { if !slices.Contains(os.Args, "-boot") { alertBox(m) } }
+
+func fatal(v ...any) { m := fmt.Sprint(v...); log.Println(m); tell(m); os.Exit(1) }
 
 // server ห่อทุกคำขอ: กันหน้าเว็บอื่นฝังหน้านี้ และไม่ให้เบราว์เซอร์ใช้หน้าเก่าหลังอัปเดต
 func server(h http.Handler) *http.Server {
@@ -488,6 +494,7 @@ func routes() http.Handler {
 		u := current(r)
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/rec/"), "/")
 		if u == nil || u.Role == "viewer" || !strings.HasSuffix(r.URL.Path, ".mp4") || len(parts) != 2 || !canSee(u, camByID(parts[0])) { http.Error(w, "ไม่มีสิทธิ์", 403); return }
+		usedAt.Store(time.Now().Unix())
 		auditOnce(r, u, "playback", camByID(parts[0]).Name+" "+parts[1])
 		http.StripPrefix("/rec/", http.FileServer(http.Dir(recRoot()))).ServeHTTP(w, r)
 	})

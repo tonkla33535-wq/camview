@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -20,12 +19,13 @@ import (
 // จึงตั้งใจให้พลาดไปทาง "เก็บไว้ก่อน" เสมอ: ไม่แน่ใจ อ่านไฟล์ไม่ได้ หรือยังไม่เคยจับได้ = ไม่ลบ
 
 const (
-	motionLearn = 300            // วินาทีที่ต้องเห็นก่อนถึงจะเริ่มทิ้งคลิปนิ่ง
+	motionLearn = 1800           // วินาทีที่ต้องเห็นก่อนถึงจะเริ่มทิ้งคลิปนิ่ง
 	motionProof = 72 * time.Hour // ต้องเคยจับการเคลื่อนไหวได้ภายในเวลานี้ ไม่งั้นถือว่าจับกล้องนี้ไม่ได้
 )
 
 type motionState struct {
-	hist     []float64 // ขนาดภาพเฉลี่ยต่อวินาที ย้อนหลังไม่เกิน 30 นาที
+	quiet    []float64 // ขนาดภาพช่วงที่นิ่งของแต่ละคลิป ย้อนหลังประมาณหนึ่งวัน
+	seen     int       // วินาทีที่ดูมาแล้ว
 	proof    time.Time
 	pending  string // คลิปนิ่งที่รอดูคลิปถัดไปก่อนทิ้ง
 	previous bool   // คลิปก่อนหน้ามีการเคลื่อนไหว
@@ -37,49 +37,41 @@ var (
 	motionSens atomic.Int64 // -1 ต่ำ, 0 ปกติ, 1 สูง
 )
 
-// levels อ่านขนาดภาพเฉลี่ยของแต่ละวินาที (ไม่นับภาพเต็ม ซึ่งใหญ่เสมอ)
-func levels(path string) ([]float64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
+// meter เก็บขนาดภาพเฉลี่ยของแต่ละวินาทีระหว่างบันทึก (ไม่นับภาพเต็ม ซึ่งใหญ่เสมอ)
+type meter struct{ sum, n []float64 }
+
+func (m *meter) add(at float64, size int) {
+	s := int(at)
+	if s < 0 || s > 7200 {
+		return
 	}
-	defer f.Close()
-	m, err := newMP4(f)
-	if err != nil {
-		return nil, err
+	for len(m.sum) <= s {
+		m.sum, m.n = append(m.sum, 0), append(m.n, 0)
 	}
-	m.skip = true
-	sum, n := []float64{}, []float64{}
-	for {
-		x, err := m.next()
-		if err == io.EOF || err == io.ErrUnexpectedEOF { // ไฟล์ที่ถูกตัดกลางคันใช้เท่าที่มี
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !m.tracks[x.track].video || x.key {
-			continue
-		}
-		s := int(sec(m.tracks, x))
-		if s > 7200 {
-			return nil, errMP4
-		}
-		for len(sum) <= s {
-			sum, n = append(sum, 0), append(n, 0)
-		}
-		sum[s] += float64(x.size)
-		n[s]++
-	}
-	out := []float64{}
-	for i := range sum {
-		if n[i] > 0 {
-			out = append(out, sum[i]/n[i])
-		} else {
-			out = append(out, -1)
+	m.sum[s] += float64(size)
+	m.n[s]++
+}
+
+// levels คืนค่าเฉลี่ยต่อวินาที (-1 = ไม่มีภาพ)
+func (m *meter) levels() []float64 {
+	out := make([]float64, len(m.sum))
+	for i := range out {
+		if out[i] = -1; m.n[i] > 0 {
+			out[i] = m.sum[i] / m.n[i]
 		}
 	}
-	return out, nil
+	return out
+}
+
+// still คือขนาดภาพตอนนิ่ง เทียบจากคลิปที่นิ่งที่สุดในรอบวัน
+// (ถ้าเทียบกับช่วงสั้นๆ ห้องที่มีคนเดินต่อเนื่องจะถูกมองว่าเป็นภาพนิ่งแล้วถูกลบ)
+func (s *motionState) still() float64 {
+	if len(s.quiet) == 0 {
+		return 0
+	}
+	h := slices.Clone(s.quiet)
+	slices.Sort(h)
+	return h[min(len(h)/20, 10)]
 }
 
 // moving คืนวินาทีแรกที่มีการเคลื่อนไหวและจำนวนวินาที (n = 0 คือนิ่ง)
@@ -90,16 +82,18 @@ func (s *motionState) moving(l []float64, sens int64) (first, n int) {
 			known = append(known, v)
 		}
 	}
-	s.hist = append(s.hist, known...)
-	if len(s.hist) > 1800 {
-		s.hist = slices.Clone(s.hist[len(s.hist)-1800:])
+	if len(known) >= 10 { // คลิปสั้นมากไม่ใช้เป็นตัวเทียบ
+		slices.Sort(known)
+		s.quiet = append(s.quiet, known[len(known)/5])
+		if len(s.quiet) > 1440 { // หนึ่งวันเมื่อคลิปละหนึ่งนาที
+			s.quiet = slices.Clone(s.quiet[len(s.quiet)-1440:])
+		}
+		s.seen += len(known)
 	}
-	if len(s.hist) == 0 {
+	base := s.still()
+	if base == 0 {
 		return 0, 0
 	}
-	h := slices.Clone(s.hist)
-	slices.Sort(h)
-	base := h[len(h)/5]
 	k := map[int64]float64{-1: 3.2, 0: 2.2, 1: 1.6}[sens]
 	limit := max(base*k, base+200)
 	last := -10
@@ -121,8 +115,7 @@ func (s *motionState) moving(l []float64, sens int64) (first, n int) {
 
 // clipDone เรียกเมื่อบันทึกจบหนึ่งไฟล์ จดการเคลื่อนไหว และทิ้งคลิปนิ่งถ้ากล้องตั้งไว้
 // คลิปที่ติดกับคลิปที่มีการเคลื่อนไหวจะเก็บไว้ด้วย จะได้เห็นก่อนและหลังเหตุการณ์
-func clipDone(id, path string, only bool) {
-	l, err := levels(path)
+func clipDone(id, path string, l []float64, only bool) {
 	var evFirst, evN int
 	if at, e := time.ParseInLocation("20060102-150405", strings.TrimSuffix(filepath.Base(path), ".mp4"), time.Local); e == nil {
 		evFirst, evN = eventMotion(id, at, time.Now())
@@ -134,7 +127,7 @@ func clipDone(id, path string, only bool) {
 		s = &motionState{}
 		motions[id] = s
 	}
-	if err != nil || len(l) == 0 {
+	if len(l) == 0 {
 		s.pending, s.previous = "", true
 		return
 	}
@@ -152,7 +145,7 @@ func clipDone(id, path string, only bool) {
 		}
 	}
 	s.pending = ""
-	if only && n == 0 && !s.previous && len(s.hist) >= motionLearn && time.Since(s.proof) < motionProof {
+	if only && n == 0 && !s.previous && s.seen >= motionLearn && time.Since(s.proof) < motionProof {
 		s.pending = path
 	}
 	s.previous = n > 0
@@ -217,7 +210,7 @@ func motionH(w http.ResponseWriter, r *http.Request) {
 		s := motions[c.ID]
 		switch {
 		case !c.Rec || !c.Motion:
-		case s == nil || len(s.hist) < motionLearn:
+		case s == nil || s.seen < motionLearn:
 			out[c.ID] = "learn"
 		case time.Since(s.proof) >= motionProof:
 			out[c.ID] = "none"

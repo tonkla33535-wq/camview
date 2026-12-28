@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,7 @@ var (
 	}
 	upSeen    time.Time // เวลาที่พบรุ่นใหม่ครั้งแรก
 	viewers   atomic.Int64
+	usedAt    atomic.Int64 // ดูย้อนหลังหรือโหลดคลิปครั้งล่าสุด
 	updClient = &http.Client{Timeout: 20 * time.Minute}
 	verRx     = regexp.MustCompile(`^v?(\d{1,5})\.(\d{1,5})(?:\.(\d{1,5}))?$`)
 	sumRx     = regexp.MustCompile(`(?m)^([0-9a-fA-F]{64})[ *]+(\S+)\s*$`)
@@ -330,7 +332,11 @@ func runsHere() bool {
 func updatable() bool { return updateRepo != "" && runsHere() }
 
 func launch() (*exec.Cmd, error) {
-	c := exec.Command(filepath.Join(dir, exeName("camview")), "-background", "-wait")
+	a := []string{"-background", "-wait"}
+	if slices.Contains(os.Args, "-boot") {
+		a = append(a, "-boot")
+	}
+	c := exec.Command(filepath.Join(dir, exeName("camview")), a...)
 	c.Dir = dir
 	return c, c.Start()
 }
@@ -380,7 +386,7 @@ func install(r *release) (err error) {
 	undo()
 	if _, err := launch(); err != nil {
 		log.Println("เปิดรุ่นเดิมไม่ได้:", err)
-		alertBox("อัปเดตไม่สำเร็จ กรุณาเปิด camview ใหม่")
+		tell("อัปเดตไม่สำเร็จ กรุณาเปิด camview ใหม่")
 	}
 	os.Exit(1)
 	return nil
@@ -413,6 +419,15 @@ func runningVersion(cl *http.Client) string {
 	return v.Version
 }
 
+// watching นับคนดูสด และคนที่ดูย้อนหลังภายใน 10 นาทีที่ผ่านมา (วิดีโอย้อนหลังโหลดเป็นท่อน ไม่ได้ต่อสายค้างไว้)
+func watching() int64 {
+	n := viewers.Load()
+	if time.Now().Unix()-usedAt.Load() < 600 {
+		n++
+	}
+	return n
+}
+
 // goodTime ติดตั้งเองเมื่อไม่มีใครดูภาพอยู่ หรือช่วงตี 3–5 หรือรอมาเกิน 24 ชม. แล้ว
 func goodTime(now time.Time, watching int64, seen time.Time) bool {
 	return watching == 0 || (now.Hour() >= 3 && now.Hour() < 5) || now.Sub(seen) > 24*time.Hour
@@ -442,7 +457,7 @@ func autoUpdate() {
 		upInfoMu.Lock()
 		r, seen := upInfo.Latest, upSeen
 		upInfoMu.Unlock()
-		if off || r == nil || r.Version == failedVersion() || !goodTime(time.Now(), viewers.Load(), seen) {
+		if off || r == nil || r.Version == failedVersion() || !clipBusy() || !goodTime(time.Now(), watching(), seen) {
 			return
 		}
 		audit(nil, nil, "update", version+" → "+r.Version)

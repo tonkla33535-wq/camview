@@ -157,7 +157,7 @@ func recordFile(ctx context.Context, id string) bool {
 	os.MkdirAll(d, 0700)
 	var f *os.File
 	var began time.Time
-	base, got := map[uint32]uint64{}, false
+	base, got, lv := map[uint32]uint64{}, false, &meter{}
 	done := func() bool {
 		if f == nil { return true }
 		err := f.Close()
@@ -165,7 +165,7 @@ func recordFile(ctx context.Context, id string) bool {
 		if err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
 		got = true
 		only := camByID(id).Motion
-		guard("motion", func() { clipDone(id, name, only) })
+		guard("motion", func() { clipDone(id, name, lv.levels(), only) })
 		return true
 	}
 	defer done()
@@ -179,7 +179,7 @@ func recordFile(ctx context.Context, id string) bool {
 		if t := m.tracks[x.track]; t.video && x.key && (f == nil || time.Since(began) >= clipLen(camByID(id))) {
 			if !done() { return false }
 			if low, _ := diskFree(recRoot()); low > 0 && low < 1<<30 { return got } // ดิสก์ใกล้เต็ม: scheduleRec จะเริ่มใหม่เมื่อมีที่
-			began = time.Now()
+			began, lv = time.Now(), &meter{}
 			if f, err = os.OpenFile(filepath.Join(d, began.Format("20060102-150405")+".mp4"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600); err != nil { f = nil; log.Println("สร้างไฟล์บันทึกไม่ได้:", err); return false }
 			if _, err := f.Write(m.init); err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
 			at := sec(m.tracks, x)
@@ -187,6 +187,7 @@ func recordFile(ctx context.Context, id string) bool {
 		}
 		if f == nil { continue }
 		x.shift(base[x.track])
+		if m.tracks[x.track].video && !x.key { lv.add(sec(m.tracks, x), x.size) }
 		if _, err := f.Write(x.bytes()); err != nil { log.Println("เขียนไฟล์บันทึกไม่ได้:", err); return false }
 	}
 }
@@ -202,9 +203,11 @@ func clean() {
 	}
 	slices.SortFunc(files, func(a, b file) int { return strings.Compare(filepath.Base(a.path), filepath.Base(b.path)) })
 	limit, days := capGBV.Load()<<30, time.Duration(keepDaysV.Load())*24*time.Hour
+	free, _ := diskFree(recRoot())
 	for _, f := range files {
 		age := time.Since(f.mod)
-		if age < time.Minute || (total <= limit && age <= days) { continue }
-		if os.Remove(f.path) == nil { total -= f.size }
+		tight := free > 0 && free < 3<<29 && age > 24*time.Hour // ดิสก์ใกล้เต็ม: ทับของเก่าสุด ไม่งั้นการบันทึกจะหยุดที่ 1 GB (เก็บ 24 ชั่วโมงล่าสุดไว้เสมอ)
+		if age < time.Minute || (total <= limit && age <= days && !tight) { continue }
+		if os.Remove(f.path) == nil { total -= f.size; free += f.size }
 	}
 }

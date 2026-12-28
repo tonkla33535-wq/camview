@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -37,7 +38,6 @@ type mp4Reader struct {
 	r      *bufio.Reader
 	init   []byte
 	tracks map[uint32]track
-	skip   bool // ไม่อ่านเนื้อภาพ (ตอนวิเคราะห์)
 }
 
 var errMP4 = fmt.Errorf("รูปแบบวิดีโอไม่ถูกต้อง")
@@ -86,13 +86,6 @@ func (m *mp4Reader) box() (string, []byte, int, error) {
 	n, t := int(be.Uint32(h)), string(h[4:8])
 	if n < 8 || n > 64<<20 {
 		return "", nil, 0, errMP4
-	}
-	if m.skip && t == "mdat" {
-		k, err := m.r.Discard(n)
-		if err != nil || k < n {
-			return "", nil, 0, io.ErrUnexpectedEOF
-		}
-		return t, nil, n, nil
 	}
 	b := make([]byte, n)
 	if _, err := io.ReadFull(m.r, b); err != nil {
@@ -250,7 +243,10 @@ type mp4Writer struct {
 	base    float64           // วินาทีที่ชิ้นปัจจุบันเริ่มในไฟล์ใหม่
 	from    float64           // วินาทีแรกของชิ้นปัจจุบันในไฟล์ต้นทาง
 	started bool
+	checked int64 // ตรวจพื้นที่ดิสก์ถึงไบต์นี้แล้ว
 }
+
+var errDisk = fmt.Errorf("พื้นที่ดิสก์เหลือน้อยเกินไป")
 
 func newMP4Writer(f *os.File) *mp4Writer {
 	return &mp4Writer{f: f, samples: map[uint32][]sample{}, last: map[uint32]uint32{}}
@@ -299,8 +295,14 @@ func (w *mp4Writer) add(f *frame) error {
 	if n := len(l); at < 0 || (n > 0 && dts <= l[n-1].dts) {
 		return nil
 	}
+	if w.pos >= w.checked {
+		if free, _ := diskFree(filepath.Dir(w.f.Name())); free > 0 && free < 1<<30 {
+			return errDisk
+		}
+		w.checked = w.pos + 64<<20
+	}
 	if _, err := w.f.Write(f.data); err != nil {
-		return err
+		return errDisk
 	}
 	w.samples[f.track] = append(l, sample{w.pos, uint32(len(f.data)), dts, f.key})
 	w.pos += int64(len(f.data))
@@ -442,8 +444,10 @@ func (w *mp4Writer) close(at time.Time) error {
 		return nil, false
 	})
 	if _, err := w.f.Write(box4("moov", out)); err != nil {
-		return err
+		return errDisk
 	}
-	_, err := w.f.WriteAt(be.AppendUint64(nil, uint64(w.pos-24)), 32)
-	return err
+	if _, err := w.f.WriteAt(be.AppendUint64(nil, uint64(w.pos-24)), 32); err != nil {
+		return errDisk
+	}
+	return nil
 }

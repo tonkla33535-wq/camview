@@ -1,5 +1,6 @@
 // คำแปลข้อความที่เซิร์ฟเวอร์ส่งมา (ไทย → อังกฤษ) ข้อความในหน้าเว็บเขียนสองภาษาคู่กันด้วย T() ใน core.js
 const EN={
+"พื้นที่ดิสก์เหลือน้อยเกินไป":"The disk is almost full",
 "เวลาจบต้องอยู่หลังเวลาเริ่ม":"The end time must be after the start time",
 "กำลังตัดคลิปอื่นอยู่ รอให้เสร็จก่อน":"Another clip is being saved. Wait for it to finish.",
 "ไม่พบไฟล์นี้แล้ว ให้ตัดใหม่":"This file is gone. Save the clip again.",

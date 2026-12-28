@@ -39,6 +39,9 @@ func digest(user, pass, method, raw, body string) (string, error) {
 		realm, nonce, cn, uri := get("realm"), get("nonce"), rnd(8), u.RequestURI()
 		resp := md(md(user+":"+realm+":"+pass) + ":" + nonce + ":00000001:" + cn + ":auth:" + md(method+":"+uri))
 		auth := fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s", qop=auth, nc=00000001, cnonce="%s", response="%s"`, user, realm, nonce, uri, cn, resp)
+		if !strings.Contains(h, "qop") { // เครื่องรุ่นเก่า
+			auth = fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s", response="%s"`, user, realm, nonce, uri, md(md(user+":"+realm+":"+pass)+":"+nonce+":"+md(method+":"+uri)))
+		}
 		if o := get("opaque"); o != "" { auth += `, opaque="` + o + `"` }
 		if res, err = send(auth); err != nil { return "", err }
 	}

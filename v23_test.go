@@ -53,14 +53,14 @@ func TestMotionKeepsNeighbours(t *testing.T) {
 	n := 0
 	clip := func(only bool, f func(int) int) string {
 		n++
-		p := filepath.Join(d, fmt.Sprintf("20260101-08%02d00.mp4", n))
+		p := filepath.Join(d, fmt.Sprintf("20260101-%02d%02d00.mp4", n/60, n%60))
 		os.WriteFile(p, fakeMP4(60, 0, 1, f), 0600)
-		clipDone("c1", p, only)
+		clipDone("c1", p, levelsOf(p), only)
 		return p
 	}
 	has := func(p string) bool { _, err := os.Stat(p); return err == nil }
 	all := []string{}
-	for range 8 { // นิ่งตลอดแต่ยังไม่เคยจับการเคลื่อนไหวได้: ห้ามลบ
+	for range 31 { // นิ่งตลอดแต่ยังไม่เคยจับการเคลื่อนไหวได้: ห้ามลบ
 		all = append(all, clip(true, still))
 	}
 	for _, p := range all {
@@ -86,8 +86,8 @@ func TestMotionKeepsNeighbours(t *testing.T) {
 	q3 := clip(true, spike)
 	clip(true, still)
 	clip(true, still)
-	if !has(all[7]) || !has(event) || !has(after) || has(quiet1) || has(quiet2) || !has(before) || !has(event2) || has(q3) {
-		t.Fatal(has(all[7]), has(event), has(after), has(quiet1), has(quiet2), has(before), has(event2), has(q3))
+	if !has(all[30]) || !has(event) || !has(after) || has(quiet1) || has(quiet2) || !has(before) || !has(event2) || has(q3) {
+		t.Fatal(has(all[30]), has(event), has(after), has(quiet1), has(quiet2), has(before), has(event2), has(q3))
 	}
 	m := readMotion("c1")
 	if len(m) != 2 || m[filepath.Base(event)][0] != 21 || m[filepath.Base(event)][1] != 9 {
@@ -96,10 +96,51 @@ func TestMotionKeepsNeighbours(t *testing.T) {
 	always := clip(false, still)
 	clip(false, still)
 	os.WriteFile(filepath.Join(d, "bad.mp4"), []byte("xx"), 0600)
-	clipDone("c1", filepath.Join(d, "bad.mp4"), true)
+	clipDone("c1", filepath.Join(d, "bad.mp4"), nil, true)
 	clip(true, still)
 	if !has(always) || !has(filepath.Join(d, "bad.mp4")) {
 		t.Fatal("ลบคลิปที่ห้ามลบ")
+	}
+}
+
+func levelsOf(path string) []float64 {
+	f, _ := os.Open(path)
+	defer f.Close()
+	r, err := newMP4(f)
+	if err != nil {
+		return nil
+	}
+	m := &meter{}
+	for {
+		x, err := r.next()
+		if err != nil {
+			return m.levels()
+		}
+		if !x.key {
+			m.add(sec(r.tracks, x), x.size)
+		}
+	}
+}
+
+// ห้องที่มีคนเคลื่อนไหวต่อเนื่องหลายชั่วโมงต้องไม่ถูกเรียนรู้ว่าเป็นภาพนิ่ง
+func TestLongMotionIsNotQuiet(t *testing.T) {
+	s := &motionState{}
+	min := func(v float64) (l []float64) {
+		for range 60 {
+			l = append(l, v)
+		}
+		return
+	}
+	for range 60 {
+		s.moving(min(500), 0)
+	}
+	for i := range 600 {
+		if _, n := s.moving(min(2500), 0); n == 0 {
+			t.Fatal("มองว่านิ่งหลังเคลื่อนไหวต่อเนื่อง", i, "นาที")
+		}
+	}
+	if _, n := s.moving(min(500), 0); n != 0 {
+		t.Fatal("ภาพนิ่งต้องยังเป็นภาพนิ่ง")
 	}
 }
 
@@ -152,7 +193,11 @@ func TestClipAccess(t *testing.T) {
 	fresh(t)
 	db.Users = []User{{Name: "a", Role: "admin"}}
 	db.Cameras = []Camera{{ID: "c1"}}
-	post := func(body string) int { w := httptest.NewRecorder(); clipH(w, asAdmin(local("POST", "/app/clip", body))); return w.Code }
+	post := func(body string) int {
+		w := httptest.NewRecorder()
+		clipH(w, asAdmin(local("POST", "/app/clip", body)))
+		return w.Code
+	}
 	if c := post(`{"id":"c1","day":"20260101","from":0,"to":7300}`); c != 400 {
 		t.Fatal(c)
 	}
@@ -206,6 +251,26 @@ func TestFollowMoved(t *testing.T) {
 	if db.Recorders[0].IP != "10.0.0.60" || !strings.Contains(db.Cameras[2].URL, "10.0.0.60") || tries != 2 {
 		t.Fatal(db.Recorders, db.Cameras[2].URL, tries)
 	}
+	// เราเตอร์แจก IP สลับกัน: ทุกตัวยังตอบ แต่ต้องได้ภาพถูกกล้อง
+	clear(down)
+	clear(moveNext)
+	table = map[string]string{"10.0.0.60": "aa:00:00:00:00:05", "10.0.0.50": "aa:00:00:00:00:06"}
+	followMoved()
+	if camHost(db.Cameras[0]) != "10.0.0.60" || camHost(db.Cameras[1]) != "10.0.0.50" || camHost(db.Cameras[2]) != "10.0.0.50" || db.Recorders[0].IP != "10.0.0.50" || tries != 4 {
+		t.Fatal("IP สลับกัน", db.Cameras, db.Recorders, tries)
+	}
+	followMoved()
+	if tries != 4 || db.Cameras[0].MAC != "aa:00:00:00:00:05" {
+		t.Fatal("ต้องนิ่งหลังแก้แล้ว")
+	}
+	table = map[string]string{"10.0.0.60": "aa:00:00:00:00:99", "10.0.0.50": "aa:00:00:00:00:06"} // เปลี่ยนกล้องตัวใหม่ที่ IP เดิม
+	followMoved()
+	if db.Cameras[0].MAC != "aa:00:00:00:00:99" || camHost(db.Cameras[0]) != "10.0.0.60" {
+		t.Fatal("ต้องจำกล้องตัวใหม่", db.Cameras[0])
+	}
+	db.Cameras[0].MAC, db.Cameras[0].URL = "aa:00:00:00:00:05", "rtsp://u:p@10.0.0.50:554/s"
+	db.Cameras, down["c1"] = db.Cameras[:1], true
+	tries = 2
 	table = map[string]string{"10.0.0.70": "aa:00:00:00:00:05", "10.0.0.71": "aa:00:00:00:00:05"} // MAC ซ้ำสองเครื่อง: ไม่เดา
 	clear(moveNext)
 	followMoved()

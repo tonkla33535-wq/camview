@@ -27,7 +27,7 @@ func rtspDescribe(raw string) (int, string, error) {
 			l, err := br.ReadString('\n')
 			if err != nil { return 0, nil, "", err }
 			if l = strings.TrimSpace(l); l == "" { break }
-			if i := strings.Index(l, ":"); i > 0 { h[strings.ToLower(l[:i])] = strings.TrimSpace(l[i+1:]) }
+			if i := strings.Index(l, ":"); i > 0 { if k := strings.ToLower(l[:i]); k != "www-authenticate" || !strings.HasPrefix(h[k], "Digest") { h[k] = strings.TrimSpace(l[i+1:]) } }
 		}
 		body := ""
 		if n, _ := strconv.Atoi(h["content-length"]); n > 0 && n < 1<<16 { b := make([]byte, n); io.ReadFull(br, b); body = string(b) }

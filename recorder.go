@@ -59,6 +59,7 @@ func recorderAction(q req) string {
 					if c.Group == o.Name { c.Group = n.Name }
 					if strings.HasPrefix(c.Name, o.Name+" ") { c.Name = n.Name + c.Name[len(o.Name):] }
 					delete(recFails, c.ID)
+					if n.IP != o.IP { c.MAC = "" }
 					c.URL, c.User, c.Pass = chURL(n, c.Ch), n.User, n.Pass
 				}
 				kept = append(kept, c)

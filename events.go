@@ -119,7 +119,7 @@ func listen(ctx context.Context, c Camera, e *eventCam) {
 		if time.Since(began) > 2*time.Minute {
 			wait = 5 * time.Second
 		}
-		if strings.Contains(err.Error(), "NotAuthorized") {
+		if s := strings.ToLower(err.Error()); strings.Contains(s, "authorized") || strings.Contains(s, "ตอบ 401") || strings.Contains(s, "locked") {
 			wait = time.Hour
 		}
 		if !sleepCtx(ctx, wait) {

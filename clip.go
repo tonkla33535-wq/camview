@@ -266,6 +266,7 @@ func runClip(ctx context.Context, j *clipJob, c Camera, rec Recorder, day time.T
 	}
 	sum := fmt.Sprintf("%x", h.Sum(nil))
 	mu.Lock()
+	usedAt.Store(time.Now().Unix()) // ให้เวลากดดาวน์โหลดก่อนอัปเดตโปรแกรม
 	j.State, j.Pct, j.Note, j.Size, j.SHA, j.Name = "done", 100, note, n, sum, j.name
 	mu.Unlock()
 	audit(nil, &User{Name: j.user}, "clip", j.name+" sha256="+sum)
@@ -288,6 +289,17 @@ func purgeClips() {
 			os.Remove(p)
 		}
 	}
+}
+
+func clipBusy() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, j := range clipJobs {
+		if j.State == "work" {
+			return true
+		}
+	}
+	return false
 }
 
 func clipH(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +334,7 @@ func clipH(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "ไฟล์ยังไม่เสร็จ", 409)
 			return
 		}
+		usedAt.Store(time.Now().Unix())
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": v.name}))
 		w.Header().Set("Content-Type", "video/mp4")
 		http.ServeFile(w, r, v.path)

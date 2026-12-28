@@ -28,6 +28,7 @@ import (
 
 var (
 	tlsMu   sync.Mutex
+	caMu    sync.Mutex
 	tlsLeaf *tls.Certificate
 	tlsIPs  string
 	tlsAt   time.Time
@@ -42,6 +43,8 @@ func newSerial() *big.Int {
 
 // rootCA อ่านหรือสร้างใบรับรองหลัก (ca.pem มีกุญแจลับ ห้ามส่งออก)
 func rootCA() (*x509.Certificate, *ecdsa.PrivateKey, error) {
+	caMu.Lock() // เรียกพร้อมกันครั้งแรกต้องไม่ได้ใบคนละใบ
+	defer caMu.Unlock()
 	p := filepath.Join(dir, "ca.pem")
 	if b, err := os.ReadFile(p); err == nil {
 		c, rest := pem.Decode(b)
@@ -158,7 +161,8 @@ func bothOn(ln net.Listener) *bothListener {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
-				if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				if ne, ok := err.(net.Error); ok && (ne.Timeout() || ne.Temporary()) { // เช่น เปิดสายพร้อมกันมากเกินไปชั่วครู่: ห้ามปิดทั้งโปรแกรม
+					time.Sleep(50 * time.Millisecond)
 					continue
 				}
 				b.err = err
