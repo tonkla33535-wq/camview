@@ -50,6 +50,7 @@ if [ -n "$E" ] && [ "$MODE" = good ]; then           # ปิด camview แล�
   if tasklist | grep -qi go2rtc; then echo "go2rtc ยังค้าง"; exit 1; fi
 fi
 if [ "$MODE" = boot ]; then
+  curl -fsS -c "$T/c" -H "$J" -d '{"name":"admin","password":"SmokeTest12345"}' $B/app/login # รุ่นใหม่เปิดแล้วต้องล็อกอินใหม่
   curl -fsS -b "$T/c" $B/app/boot | grep -q '"on":true'
   curl -fsS -b "$T/c" -H "$J" -d '{"on":false}' $B/app/boot | grep -q '"on":false'
 fi
