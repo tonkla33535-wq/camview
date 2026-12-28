@@ -192,6 +192,8 @@ func recordFile(ctx context.Context, id string) bool {
 	}
 }
 
+var freeSpace = diskFree // ตัวแปรเพื่อให้ทดสอบได้
+
 // clean ลบไฟล์เก่าเกินจำนวนวันหรือเกินขนาดรวมที่ตั้งไว้ (ไม่แตะไฟล์ที่เพิ่งเขียน เพราะอาจกำลังบันทึกอยู่)
 func clean() {
 	type file struct { path string; size int64; mod time.Time }
@@ -203,7 +205,7 @@ func clean() {
 	}
 	slices.SortFunc(files, func(a, b file) int { return strings.Compare(filepath.Base(a.path), filepath.Base(b.path)) })
 	limit, days := capGBV.Load()<<30, time.Duration(keepDaysV.Load())*24*time.Hour
-	free, _ := diskFree(recRoot())
+	free, _ := freeSpace(recRoot())
 	for _, f := range files {
 		age := time.Since(f.mod)
 		tight := free > 0 && free < 3<<29 && age > 24*time.Hour // ดิสก์ใกล้เต็ม: ทับของเก่าสุด ไม่งั้นการบันทึกจะหยุดที่ 1 GB (เก็บ 24 ชั่วโมงล่าสุดไว้เสมอ)

@@ -381,3 +381,112 @@ func TestCameraEvents(t *testing.T) {
 		t.Fatal("ยังเคลื่อนไหวอยู่", a, n)
 	}
 }
+
+// ไฟล์เสียแบบไหนก็ต้องไม่ทำให้โปรแกรมปิด
+func TestBrokenMP4(t *testing.T) {
+	good := fakeMP4(1, 5, 1, func(int) int { return 20 })
+	o, _ := os.Create(filepath.Join(t.TempDir(), "o"))
+	defer o.Close()
+	frames := 0
+	for i := range 30000 {
+		b := bytes.Clone(good)
+		for range 1 + rand.Intn(4) {
+			b[rand.Intn(len(b))] = []byte{0, 1, 0xff, byte(rand.Intn(256))}[rand.Intn(4)]
+		}
+		if i%3 == 0 {
+			b = b[:rand.Intn(len(b))]
+		}
+		m, err := newMP4(bytes.NewReader(b))
+		if err != nil {
+			continue
+		}
+		o.Seek(0, 0)
+		w := newMP4Writer(o)
+		w.part(m)
+		for {
+			x, err := m.next()
+			if err != nil {
+				break
+			}
+			frames++
+			if _, ok := m.tracks[x.track]; ok {
+				w.add(x)
+			}
+			x.shift(3)
+			x.bytes()
+		}
+		w.close(time.Now())
+	}
+	if frames < 10000 {
+		t.Fatal("ทดสอบได้ไม่ลึกพอ", frames)
+	}
+}
+
+// ต่อแล้วเงียบหลายร้อยสายพร้อมกัน คนอื่นต้องยังเข้าได้ทั้งสองแบบ
+func TestManyIdleConnections(t *testing.T) {
+	fresh(t)
+	tlsLeaf = nil
+	defer func() { tlsLeaf = nil }()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	go s.Serve(bothOn(ln))
+	defer s.Close()
+	for i := range 200 {
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if i%2 == 0 {
+			c.Write([]byte{0x16, 3}) // เริ่ม TLS แล้วหยุด
+		}
+	}
+	cl := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}}
+	errs := make(chan error, 100)
+	for i := range 100 {
+		go func() {
+			res, err := cl.Get([]string{"http://", "https://"}[i%2] + ln.Addr().String())
+			if err == nil {
+				res.Body.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range 100 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCleanWhenDiskAlmostFull(t *testing.T) {
+	fresh(t)
+	keepDaysV.Store(30)
+	capGBV.Store(100)
+	free := int64(3<<29 - 1500)
+	freeSpace = func(string) (int64, int64) { return free, 1 << 40 }
+	defer func() { freeSpace = diskFree }()
+	d := filepath.Join(recRoot(), "c1")
+	os.MkdirAll(d, 0700)
+	put := func(name string, age time.Duration) string {
+		p := filepath.Join(d, name)
+		os.WriteFile(p, make([]byte, 1000), 0600)
+		os.Chtimes(p, time.Now().Add(-age), time.Now().Add(-age))
+		return p
+	}
+	a, b, c := put("20260101-000000.mp4", 72*time.Hour), put("20260102-000000.mp4", 50*time.Hour), put("20260103-000000.mp4", 48*time.Hour)
+	today, other := put("20260104-000000.mp4", time.Hour), put("wedding.mp4", 90*24*time.Hour)
+	has := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	clean()
+	if has(a) || has(b) || !has(c) || !has(today) || !has(other) {
+		t.Fatal("ต้องลบเก่าสุดเท่าที่จำเป็น", has(a), has(b), has(c), has(today), has(other))
+	}
+	free = 1 << 20
+	clean()
+	if has(c) || !has(today) || !has(other) {
+		t.Fatal("ต้องเก็บ 24 ชั่วโมงล่าสุดและไฟล์ของผู้ใช้", has(c), has(today), has(other))
+	}
+}
