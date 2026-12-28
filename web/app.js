@@ -1,4 +1,4 @@
-import {T,E,$,$$,app,icon,go,store,isAdmin,canControl,api,admin,toast,submit,field,head,lang,reload,setState,msg} from '/core.js';
+import {T,E,$,$$,app,icon,go,store,isAdmin,canControl,api,admin,toast,submit,field,head,lang,reload,setState,msg,camLink} from '/core.js';
 import {live,cam,play,plan} from '/live.js';
 import {settings} from '/settings.js';
 import {help} from '/help.js';
@@ -42,15 +42,16 @@ function login(m,inside){
   await api('login',{name:f.n.value.trim(),password:f.p.value});app.S=await api('state');if(first)go('settings/add');draw()})}
 
 // แถบแจ้งเตือนด้านบน: บอกเฉพาะเรื่องที่ต้องทำอะไรสักอย่าง
-function alerts(){const a=$('#alert');if(!a)return;const S=app.S,bad=S.cameras?.filter(c=>!c.online).map(c=>c.name)||[],l=[];
+function alerts(){const a=$('#alert');if(!a)return;const S=app.S,bad=S.cameras?.filter(c=>!c.online).map(c=>camLink(c.id,c.name))||[],l=[];
  if(offline)l.push(T('ติดต่อโปรแกรมไม่ได้ กำลังลองใหม่','Cannot reach the program. Retrying.'));
- else{if(bad.length)l.push(T('ติดต่อกล้องไม่ได้: ','Cameras not reachable: ')+(bad.length>4?bad.slice(0,4).join(', ')+T(` และอีก ${bad.length-4} ตัว`,` and ${bad.length-4} more`):bad.join(', ')));
+ else{if(bad.length)l.push(T('ติดต่อกล้องไม่ได้: ','Cameras not reachable: ')+(bad.length>4?bad.slice(0,4).join(', ')+T(` และอีก ${bad.length-4} ตัว`,` and ${bad.length-4} more`):bad.join(', '))+(isAdmin()?` · <a class="cl" href="#/settings/health">${T('ดูสาเหตุ','See why')}</a>`:''));
   if(S.diskLow)l.push(T('ที่เก็บวิดีโอใกล้เต็ม','Video storage is almost full'));if(S.saveErr)l.push(T('บันทึกการตั้งค่าลงดิสก์ไม่ได้','Cannot save settings to disk'))}
- const t=l.join(' · ');if(a.textContent!=t)a.textContent=t}
+ const t=l.join(' · ');if(a.dataset.t!=t){a.dataset.t=t;a.innerHTML=t}}
 addEventListener('state',e=>{const o=e.detail,n=app.S;
  if(!o||!n.me||o.me!=n.me||o.role!=n.role){if(o?.role=='admin'&&n.role!='admin')toast(T('ออกจากโหมดผู้ดูแลแล้ว เพราะไม่ได้ใช้งาน 30 นาที','Left administrator mode after 30 minutes without activity.'));return draw()}
  nav();alerts();if(hooks?.refresh?.(n,o))draw()});
-addEventListener('redraw',draw);addEventListener('hashchange',()=>{scrollTo(0,0);if(app.S)draw()});
+addEventListener('redraw',draw);addEventListener('hashchange',e=>{const o=new URL(e.oldURL).hash.slice(2);if(!o.startsWith('cam/'))app.from=o; // ปุ่มกลับของหน้ากล้องพาไปหน้าที่กดมา
+ scrollTo(0,0);if(app.S)draw()});
 // closed: ปิดโปรแกรมแล้ว รอเผื่อเปิดใหม่ แล้วโหลดหน้าให้เอง
 export function closed(){hooks?.leave?.();hooks=null;app.S=null;root.innerHTML=`<main class="auth"><h1>${T('ปิดโปรแกรมแล้ว','camview is closed')}</h1><p style="margin-top:10px">${T('ปิดหน้าต่างนี้ได้เลย เมื่อต้องการใช้อีก ให้เปิดไอคอน camview ที่คอมเครื่องหลัก','You can close this window. To use it again, open camview on the main computer.')}</p></main>`;
  setTimeout(()=>setInterval(async()=>{if((await fetch('/app/state').catch(()=>0)).ok)location.reload()},3000),3000)}

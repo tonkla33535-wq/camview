@@ -21,6 +21,7 @@
 | camstore.go | ข้อมูลกล้อง: ONVIF info, SD (Dahua CGI + Digest), `sdAll`, `codecOf` |
 | storage.go | ค่าคงที่เก็บวิดีโอ (`capGB, keepDays`) + สถิติการใช้พื้นที่ |
 | fleet.go | สถานะกล้องทั้งหมด, แผนพื้นที่ 30 วัน, baseline ก่อน/หลังอัปเดต |
+| health.go | `/app/health` สาเหตุที่กล้องใช้ไม่ได้ (`State`) · ผลรหัสผิดแคช 10 นาทีแม้กดตรวจใหม่ |
 | streams.go | ดึงสตรีม ONVIF, `/app/streams`, สลับ HD |
 | ptzx.go | หมุน/ซูม, preset |
 | detect.go | `/app/detect` หายี่ห้อ/สตรีม/HD/PTZ จาก IP + รหัส, `camURL()` ตรวจที่อยู่กล้อง |

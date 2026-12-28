@@ -434,7 +434,7 @@ func resetAdmin() {
 }
 
 // version: 1.0 = เพิ่มกล้องและหมุนกล้องได้ รุ่นถัดไปนับตามชุดฟีเจอร์ (ดูประวัติใน README)
-const version = "2.3.1"
+const version = "2.4.0"
 
 // logTo เก็บบันทึกการทำงานใน camview.log (รุ่นติดตั้งไม่มีหน้าต่างให้ดู) เกิน 2 MB ขึ้นไฟล์ใหม่ตอนเปิดโปรแกรม
 func logTo() {
@@ -501,7 +501,7 @@ func routes() http.Handler {
 	for p, h := range map[string]http.HandlerFunc{
 		"/app/settings": settingsH, "/app/outages": outagesH, "/app/probe": probe, "/app/presets": presetsH, "/app/hd": hdH,
 		"/app/planupload": planUpload, "/plan/": planImage, "/app/audit": auditList, "/app/backups": backups, "/app/export": export,
-		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll,
+		"/app/import": restore, "/app/snap": snap, "/app/info": info, "/app/sd": sdAll, "/app/streams": streams, "/app/fleet": fleetAll, "/app/health": healthH,
 		"/app/baseline": saveBaseline, "/last/": serveLast, "/app/feedback.csv": feedbackCSV, "/app/storage": storage, "/app/update": updateH, "/app/detect": detectH, "/app/quit": quitH, "/app/nvr": nvrH, "/app/motion": motionH, "/app/clip": clipH, "/app/boot": bootH, "/app/ca.crt": caFile, "/app/nvrplay": nvrPlayH,
 	} { mux.HandleFunc(p, h) }
 	return mux

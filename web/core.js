@@ -43,6 +43,8 @@ export const submit=(f,fn)=>{f.onsubmit=e=>{e.preventDefault();busy(e.submitter|
 export const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':(b/1e6).toFixed(0)+' MB';
 export const when=t=>new Date(t).toLocaleString(loc,{dateStyle:'medium',timeStyle:'short'});
 export function saveAs(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
+// camLink ชื่อกล้องที่กดแล้วไปหน้ากล้อง (กล้องที่ถูกลบแล้วเหลือแค่ชื่อ)
+export const camLink=(id,name)=>{const c=app.S.cameras?.find(c=>id?c.id==id:c.name==name);return c?`<a class="cl" href="#/cam/${c.id}">${E(name||c.name)}</a>`:E(name)};
 export const groups=()=>[...new Set(app.S.cameras.map(c=>c.group).filter(Boolean))];
 
 // ---- ภาพสด ----
