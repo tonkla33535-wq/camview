@@ -361,3 +361,29 @@ func TestQuitAdminOnly(t *testing.T) {
 		t.Fatal(w.Code, w2.Code, w3.Code)
 	}
 }
+
+func TestPerDay(t *testing.T) {
+	d := t.TempDir()
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	add := func(at time.Time, secs, size int) {
+		p := filepath.Join(d, at.Format("20060102-150405")+".mp4")
+		os.WriteFile(p, make([]byte, size), 0600)
+		end := at.Add(time.Duration(secs) * time.Second)
+		os.Chtimes(p, end, end)
+	}
+	add(at, 300, 3000)
+	add(at.Add(5*time.Minute), 300, 3000)
+	add(at.Add(-48*time.Hour), 90000, 999999) // ไฟล์ที่คัดลอกมา เวลาไม่ตรง ต้องไม่นับ
+	l := []os.FileInfo{}
+	es, _ := os.ReadDir(d)
+	for _, e := range es {
+		i, _ := e.Info()
+		l = append(l, i)
+	}
+	if n := perDay(l); n != 864000 {
+		t.Fatal(n)
+	}
+	if perDay(nil) != 0 {
+		t.Fatal("ไม่มีไฟล์ต้องได้ 0")
+	}
+}
