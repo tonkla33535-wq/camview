@@ -3,7 +3,7 @@
 # เครือข่ายแยกจากเครื่องจริง ใช้เวลาประมาณ 1 นาที ภาพหน้าจออยู่ใน $OUT
 set -e; H=$(cd "$(dirname "$0")" && pwd)
 if [ -z "$IN" ]; then
- export OUT=${OUT:-$(mktemp -d)} IN=1; mkdir -p "$OUT/run" "$OUT/cam"; rm -rf "$OUT/run"/*
+ export OUT=${OUT:-$(mktemp -d)} IN=1; mkdir -p "$OUT/cam"; mkdir "$OUT/run" # OUT ต้องเป็นโฟลเดอร์ใหม่ทุกครั้ง
  (cd "$H/../.." && go build -race -ldflags "-X main.updateRepo=o/r -X main.updateAPI=http://127.0.0.1:9999" -o "$OUT/run/camview" . && cp bin/go2rtc "$OUT/run/")
  [ -f "$OUT/cam.mp4" ] || ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=15 -t 20 -c:v libx264 -preset ultrafast -tune zerolatency -g 15 -pix_fmt yuv420p "$OUT/cam.mp4"
  echo "ผลอยู่ที่ $OUT"; exec timeout 150 unshare -n -p -f --mount-proc bash "$H/run.sh"
